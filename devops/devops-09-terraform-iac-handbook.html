@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Advanced: Terraform and OpenTofu fundamentals, state, modules, testing, policy, secrets, CI/CD workflows, drift, and multi-environment structure.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Expert Terraform and OpenTofu: state governance, module contracts, IaC testing and policy, identity, drift, blast-radius partitioning, recovery, and multi-environment operations.">
   <title>09. Infrastructure as Code with Terraform | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">09 / 14 · Advanced</span>
+    <span class="path-progress">09 / 14 · Expert</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-08-github-actions-cicd-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-10-gitops-supply-chain-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 09 · Advanced · Provision cloud and cluster infrastructure declaratively, safely, and at team scale</div>
+      <div class="eyebrow">Step 09 · Expert · Stateful infrastructure change at enterprise scale</div>
       <h1>Infrastructure as Code with Terraform</h1>
       <p class="lede">Infrastructure as Code makes environments reproducible, reviewable and auditable. This step goes beyond <code>terraform apply</code>: state design, module contracts, testing, delivery workflow and governance for teams.</p>
       <div class="hero-meta"><span class="badge">State and locking</span><span class="badge">Modules</span><span class="badge">Testing</span><span class="badge">Policy</span><span class="badge">Pipelines</span><span class="badge">Drift</span></div>
@@ -73,15 +73,52 @@
 <p>Prefer one root configuration per environment-and-stack that reuses versioned modules with environment-specific variables (directories, not workspaces, for strongly isolated prod). Keep accounts/subscriptions separate per environment, and keep naming and tagging conventions in a shared module, including cost-allocation tags for Step 11.</p>
 <div class="exercise"><strong>Practice</strong>Create a small module with variable validation and a <code>terraform test</code>, publish it with a tag, consume it from two environments with a remote backend, and add a scheduled drift check.</div>
     </section>
+    <section class="lesson" id="expert-terraform">
+      <h2>7. Expert IaC Operations: State Recovery, Blast Radius, and Drift</h2>
+      <p>Terraform plans are proposals against mutable infrastructure and lockable state. Expert operation requires state protection, identity separation, planned recovery, dependency visibility, and a design that limits one review or provider failure from destroying unrelated resources.</p>
+      <table><thead><tr><th>Failure</th><th>Prevention / Containment</th><th>Recovery Proof</th></tr></thead><tbody>
+        <tr><td>State corruption or accidental deletion</td><td>Remote encrypted state, versioning, locking, access logging, point-in-time restore</td><td>Restore a copy, reconcile resources, and recover lock ownership in an isolated test</td></tr>
+        <tr><td>Destroy/replace hidden in a large plan</td><td>Plan policy, replacement review, delete protection, smaller state boundaries</td><td>Fail CI on unapproved delete/replace counts and resource classes</td></tr>
+        <tr><td>Cloud drift or console emergency change</td><td>Read-only cloud permissions, scheduled detection, owner and reconciliation workflow</td><td>Identify drift, decide authority, and codify or revert with retained audit evidence</td></tr>
+        <tr><td>Provider/module supply-chain compromise</td><td>Provider/module lockfiles, approved registry, version review, checksum verification</td><td>Clean-room initialization and provenance scan before promotion</td></tr>
+        <tr><td>Cross-state dependency change</td><td>Published outputs, versioned interfaces, explicit dependency owner and migration</td><td>Change consumer/producer versions in both deployment orders</td></tr>
+      </tbody></table>
+      <h3>State Boundary Test</h3>
+      <p>Split state when teams, lifecycles, blast radius, permissions, or recovery procedures differ. Do not split solely to reduce file size: each boundary adds coordination, output contracts, access management, and cross-state migration risk.</p>
+      <ul><li>Keep plans encrypted and access-controlled; they may expose credentials, topology, and data-resource identifiers.</li><li>Detect provider deprecations, quota/capacity shortages, and API throttling before apply day.</li><li>Use <code>create_before_destroy</code> only after validating uniqueness, cost, connection, and cleanup behavior.</li><li>Define ownership for resources that leave Terraform, imports, moved blocks, and full-state rebuild.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Redesign a 4,000-resource monolithic state into recoverable domain states. Produce state boundaries, output contracts, migration/import sequence, delete-protection policy, state-restore drill, drift response, and a rollback test for a regional failure.</div>
+    </section>
+    <section class="lesson" id="standards-terraform">
+      <h2>8. IaC Standards, Policy Mapping, and the Apply Contract</h2>
+      <table><thead><tr><th>Reference / control family</th><th>IaC implementation</th><th>Proof</th></tr></thead><tbody>
+        <tr><td>CIS cloud provider benchmarks</td><td>Encode logging, encryption, identity, public exposure, and network baseline in modules and policy</td><td>Policy unit test plus cloud-resource conformance after apply</td></tr>
+        <tr><td>NIST configuration management / SSDF</td><td>Controlled definitions, review, reproducible environments, secure build/apply, monitoring, remediation</td><td>Versioned plan, identity, approval, apply log, drift and response evidence</td></tr>
+        <tr><td>OWASP IaC security guidance</td><td>Scan misconfiguration, secrets, exposed services, unsafe defaults, and dependency inputs</td><td>Scan result tied to exact plan/module/registry commit and exception owner</td></tr>
+        <tr><td>SemVer and module contracts</td><td>Declared inputs/outputs, breaking-change policy, provider constraints, deprecation</td><td>Module consumer matrix and compatibility test</td></tr>
+        <tr><td>FINOS / cloud cost governance</td><td>Tags, budgets, FinOps metadata, unit economics, cleanup and expiry</td><td>Infracost/plan delta and allocation evidence</td></tr>
+      </tbody></table>
+      <h3>Apply acceptance checklist</h3>
+      <pre><code>plan generated for exact source, state, lock, account, and region
+destructive/replacement operations reviewed by resource class
+policy, secret, provider/module integrity, quota, and cost checked
+deployment identity is least privilege and short-lived
+state is locked, versioned, encrypted, and access logged
+post-apply convergence/health and drift are measured
+rollback is real: new resource path, state restore, data restore,
+or a documented forward-only decision</code></pre>
+      <p>A failed apply is not the only danger. A “successful” apply can provision a reachable but insecure, unobserved, quota-starved, duplicate, or operationally unrecoverable resource.</p>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://owasp.org/www-project-devsecops-guideline/" target="_blank" rel="noreferrer">OWASP DevSecOps Guideline</a> — security activities across delivery and IaC.</li>
+<li><a href="https://www.cisecurity.org/cis-benchmarks" target="_blank" rel="noreferrer">CIS Benchmarks</a> — secure configuration baselines for cloud and infrastructure.</li>
 <li><a href="https://developer.hashicorp.com/terraform/docs" target="_blank" rel="noreferrer">Terraform documentation</a> — language, state, testing.</li>
 <li><a href="https://opentofu.org/docs/" target="_blank" rel="noreferrer">OpenTofu documentation</a> — open-source alternative.</li>
 <li><a href="https://docs.crossplane.io/" target="_blank" rel="noreferrer">Crossplane</a> — Kubernetes-native infrastructure APIs.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-08-github-actions-cicd-handbook.html">← Previous: CI/CD with GitHub Actions</a><a class="lesson-link" href="devops-10-gitops-supply-chain-handbook.html">Next lesson: GitOps, Supply Chain and Policy →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

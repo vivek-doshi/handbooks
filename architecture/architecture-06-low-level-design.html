@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="A comprehensive low-level design guide: SOLID, GRASP, design patterns, concurrency, resilience, API versioning, database normalization, and testing.">
   <title>06. Low-Level Design | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">06 / 13 · Intermediate</span>
+    <span class="path-progress">06 / 13 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-05-high-level-design.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 06 · Intermediate · Component-level design</div>
+      <div class="eyebrow">Step 06 · Advanced · Correctness under concurrency and change</div>
       <h1>Low-level design: make responsibilities explicit</h1>
       <p class="lede">Low-level design (LLD) transforms system-level architectural choices into clean, maintainable, thread-safe, and testable code structures. The objective is clarity at the component seams—not drawing class diagrams for every trivial line of code.</p>
       <div class="hero-meta">
@@ -239,12 +239,36 @@ WHERE id = :spotId AND is_occupied = false AND version = :version;</code></pre>
       </ul>
     </section>
 
+    <section class="lesson" id="expert-lld">
+      <h2>8. Expert LLD: Invariants, Linearizability, and Safe Evolution</h2>
+      <p>Advanced low-level design turns business rules into invariants that remain true during concurrency, retries, and schema migration. Local correctness is insufficient if a crash leaves a state transition partially applied or a deployment mixes readers and writers that disagree on data meaning.</p>
+      <table>
+        <thead><tr><th>Concern</th><th>Questions the LLD Must Answer</th><th>Verification</th></tr></thead>
+        <tbody>
+          <tr><td>Concurrency invariant</td><td>Which operation is linearization point? What is locked, versioned, fenced, or serialized?</td><td>Race tests, property tests, lock-order analysis, contention benchmark</td></tr>
+          <tr><td>Retry safety</td><td>Can duplicate input mutate twice? Where is the unique idempotency key committed?</td><td>Kill/restart tests and repeated-delivery integration tests</td></tr>
+          <tr><td>Schema evolution</td><td>Can old and new code read all transitional states? Is backfill interruptible and idempotent?</td><td>Expand-migrate-contract deployment rehearsal</td></tr>
+          <tr><td>Domain boundary</td><td>Which types are invalid by construction? Which failures are expected domain results?</td><td>Unit and contract tests for impossible states, not only happy paths</td></tr>
+        </tbody>
+      </table>
+      <h3>Change-Safe Data Migration</h3>
+      <ol>
+        <li><strong>Expand:</strong> add the new nullable column, table, or compatibility representation.</li>
+        <li><strong>Dual write:</strong> new code writes both forms while maintaining a reconciliation signal.</li>
+        <li><strong>Backfill:</strong> migrate in bounded, restartable batches; track progress and error rate.</li>
+        <li><strong>Dual read:</strong> compare old and new representations and measure divergence.</li>
+        <li><strong>Contract:</strong> remove old writes and schema only after rollback and retention windows close.</li>
+      </ol>
+      <div class="callout"><strong>Expert test question</strong>Can the process crash after every line of the transaction sequence, on either version of the application, and still converge to a valid state?</div>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>8. Practical Exercises</h2>
+      <h2>9. Practical Exercises</h2>
       <ol>
         <li><strong>Refactoring to SOLID:</strong> Review a monolithic 800-line class in your codebase that performs database queries, JSON parsing, and validation. Refactor it into 3 distinct classes applying Single Responsibility and Dependency Inversion.</li>
         <li><strong>Thread-Safe Rate Limiter:</strong> Implement an in-memory Token Bucket rate limiter in your language of choice. Ensure it handles concurrent requests from 100 parallel threads safely without memory corruption or race conditions.</li>
         <li><strong>Vending Machine LLD:</strong> Design an object-oriented Vending Machine handling item selection, money insertion (coins, notes, credit card), dispensing, and change calculation. Model states using the State Design Pattern.</li>
+        <li><strong>Invariant and Migration Review:</strong> Design a reservation aggregate that prevents double booking under optimistic concurrency. Include state transitions, SQL conditions, duplicate-request behavior, an expand-migrate-contract schema plan, and failure-injection tests for every commit boundary.</li>
       </ol>
     </section>
 
@@ -262,7 +286,7 @@ WHERE id = :spotId AND is_occupied = false AND version = :version;</code></pre>
       <a class="lesson-link" href="architecture-05-high-level-design.html">← Previous: High-level design</a>
       <a class="lesson-link" href="architecture-07-modular-monolith.html">Next lesson: Modular monolith →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Clean seams and clear responsibilities make code resilient to change.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Clean seams and clear responsibilities make code resilient to change.</footer>
   </main>
 </body>
 </html>

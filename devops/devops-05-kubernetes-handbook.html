@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Intermediate: Kubernetes architecture, workloads, configuration, storage, autoscaling, probes, rollouts, RBAC, Pod Security, and debugging.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Advanced Kubernetes: architecture, workload and runtime contracts, storage, autoscaling, security baselines, failure domains, upgrades, observability, and recovery.">
   <title>05. Kubernetes core concepts and operations | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">05 / 14 · Intermediate</span>
+    <span class="path-progress">05 / 14 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-04-dev-containers-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-06-networking-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 05 · Intermediate · From pods to production workloads, scaling, security, and troubleshooting</div>
+      <div class="eyebrow">Step 05 · Advanced · Operate Kubernetes as a reliable, bounded platform</div>
       <h1>Kubernetes core concepts and operations</h1>
       <p class="lede">Kubernetes is the control plane for running containers at scale: you declare desired state and controllers continually reconcile reality to match it. This step teaches the objects and operational habits you need before anything is automated on top.</p>
       <div class="hero-meta"><span class="badge">Architecture</span><span class="badge">Workloads</span><span class="badge">Config and storage</span><span class="badge">Autoscaling</span><span class="badge">RBAC</span><span class="badge">Troubleshooting</span></div>
@@ -88,15 +88,58 @@
 <ol><li><code>kubectl get pods -o wide</code> and <code>kubectl describe pod</code> — read Events first.</li><li>Pending: check requests vs capacity, taints, PVC binding. ImagePullBackOff: registry auth or tag. CrashLoopBackOff: <code>kubectl logs --previous</code>.</li><li>Network or DNS: test from a debug pod; check Service endpoints (<code>kubectl get endpointslices</code>).</li><li>Use <code>kubectl debug</code> with ephemeral containers on distroless images.</li></ol>
 <div class="exercise"><strong>Practice</strong>Deploy a two-replica app with probes, a PDB and resource requests. Break it three ways (bad image tag, failing readiness, memory limit too low) and diagnose each using only <code>get</code>, <code>describe</code>, and <code>logs</code>.</div>
     </section>
+    <section class="lesson" id="expert-kubernetes">
+      <h2>8. Advanced Kubernetes Operations: Failure Domains and Upgrade Safety</h2>
+      <p>Production readiness depends on behavior under node pressure, API throttling, zone loss, quota exhaustion, version skew, and controller delay. Workload availability is not guaranteed by replica count alone.</p>
+      <table><thead><tr><th>Scenario</th><th>Expected Control</th><th>Evidence Before Acceptance</th></tr></thead><tbody>
+        <tr><td>Node or zone loss</td><td>Topology spread, PDB, disruption budget, sufficient capacity in other zones</td><td>Drain and zone-failure exercise at forecast peak</td></tr>
+        <tr><td>Control-plane/API slowdown</td><td>Bounded controller work, retries with jitter, no unbounded watch/reconcile loops</td><td>API latency/throttling telemetry and degraded-dependency test</td></tr>
+        <tr><td>Cluster upgrade</td><td>Supported skew, add-on compatibility, staged node pools, rollback/freeze decision</td><td>Preflight inventory and canary pool plus workload SLO comparison</td></tr>
+        <tr><td>Noisy workload</td><td>Requests/limits, quotas, priority classes, per-node and namespace guardrails</td><td>Resource-pressure test proving critical workloads remain served</td></tr>
+        <tr><td>Stateful failure</td><td>CSI snapshot/restore, topology-aware binding, fencing, backup SLO</td><td>Restore and failover drill, not only a successful backup job</td></tr>
+      </tbody></table>
+      <h3>Platform Service Indicators</h3>
+      <ul><li>API latency/throttling, etcd health, scheduler pending age, and unschedulable reason.</li><li>Node readiness, kubelet pressure, image pull success, and reconciliation duration.</li><li>Pod restart and OOM cause, rollout duration, readiness loss, disruption pressure, and zone concentration.</li><li>Capacity after a zone loss, reserved headroom, quota utilization, and cost per workload.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Create a three-zone cluster upgrade and failure-domain runbook. Include skew, add-ons, capacity math, canary node pool, PDB interaction, abort signals, rollback, post-upgrade SLO comparison, and a quota-exhaustion response.</div>
+    </section>
+    <section class="lesson" id="standards-kubernetes">
+      <h2>9. Kubernetes Standards: Baseline, Runtime, and Upgrade Evidence</h2>
+      <table><thead><tr><th>Reference</th><th>What it covers</th><th>Operational interpretation</th></tr></thead><tbody>
+        <tr><td>CIS Kubernetes Benchmark</td><td>Control-plane, etcd, kubelet, policies, RBAC, and host configuration</td><td>Combine managed-control-plane responsibilities with workload and customer-owned controls</td></tr>
+        <tr><td>Kubernetes Pod Security Standards</td><td>Privileged, baseline, and restricted workload profiles</td><td>Start restricted where possible, document exemptions with owner and expiry</td></tr>
+        <tr><td>NSA/CISA Kubernetes Hardening Guidance</td><td>Pods, network, authentication, vulnerability scanning, logging, and upgrades</td><td>Turn guidance into admission, CI, image, identity, and monitoring controls</td></tr>
+        <tr><td>Kubernetes API versioning and deprecation policy</td><td>Compatibility window and removal lifecycle</td><td>Inventory manifests, CRDs, Helm/Kustomize output, and controllers before every upgrade</td></tr>
+      </tbody></table>
+      <h3>Production upgrade acceptance record</h3>
+      <pre><code>Baseline:
+  target/control-plane versions, supported node skew, add-on matrix
+  deprecated APIs and CRD versions
+  critical workload SLOs, PDB and disruption budget
+
+Canary:
+  upgrade one node pool / cluster cell
+  run workload, policy, network, storage, and restore smoke tests
+
+Abort if:
+  readiness loss or error budget exceeds threshold
+  API throttling/control reconciliation degrades
+  stateful workload restore or upgrade is unproven
+
+Close:
+  reconcile all nodes/add-ons, remove obsolete APIs,
+  retain evidence and update rollback decision</code></pre>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://www.cisecurity.org/benchmark/kubernetes" target="_blank" rel="noreferrer">CIS Kubernetes Benchmark</a> — configuration and security recommendations.</li>
+<li><a href="https://media.defense.gov/2022/Aug/29/2003066362/-1/-1/0/CTR_KUBERNETES_HARDENING_GUIDANCE_1.2_20220829.PDF" target="_blank" rel="noreferrer">NSA/CISA Kubernetes Hardening Guide</a> — control-plane and workload hardening.</li>
 <li><a href="https://kubernetes.io/docs/concepts/" target="_blank" rel="noreferrer">Kubernetes concepts</a> — canonical object reference.</li>
 <li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/" target="_blank" rel="noreferrer">Pod Security Standards</a> — baseline and restricted profiles.</li>
 <li><a href="https://kubernetes.io/docs/tasks/debug/" target="_blank" rel="noreferrer">Debugging guides</a> — official troubleshooting tasks.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-04-dev-containers-handbook.html">← Previous: Dev Containers</a><a class="lesson-link" href="devops-06-networking-handbook.html">Next lesson: Container and K8s Networking →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30"><meta name="description" content="SQL 201 intermediate handbook covering set reasoning, advanced joins, CTEs, windows, recursive queries, indexes, query plans, transactions, isolation, locking, pagination, data migrations, and query testing."><title>SQL 201: Intermediate | Database Learning Path</title><link rel="stylesheet" href="learning-path.css"></head>
+<body><a class="skip-link" href="#main">Skip to lesson</a><header class="course-header"><a class="brand" href="../index.html"><span>Database Path</span> / Handbooks</a><span class="path-progress">SQL 201 · Intermediate</span><nav class="course-nav"><a href="sql-101-foundations-handbook.html">← SQL 101</a><a href="../index.html">All handbooks</a><a href="sql-301-advanced-handbook.html">Next: SQL 301 →</a></nav></header>
+<main class="course" id="main">
+  <section class="hero"><div class="eyebrow">SQL 201 · Intermediate · Set reasoning and performance</div><h1>Intermediate SQL: correctness at scale</h1><p class="lede">Intermediate SQL moves from producing an answer to proving that it is correct, stable, secure, and efficient. This level covers advanced relational patterns, indexing, execution plans, concurrency, isolation, pagination, and safe change.</p><div class="hero-meta"><span class="badge">CTEs and windows</span><span class="badge">Indexes</span><span class="badge">Execution plans</span><span class="badge">Isolation</span><span class="badge">Pagination</span><span class="badge">Migrations</span></div></section>
+
+  <section class="lesson" id="set"><h2>1. Think in sets and control row cardinality</h2><p>A query is a relational transformation, not an instruction to loop through rows. Row counts after each operation determine performance: a join that unexpectedly multiplies rows can produce correct-looking totals that are impossible to detect without reconciliation.</p><table><thead><tr><th>Operation</th><th>Cardinality risk</th><th>Verification</th></tr></thead><tbody>
+    <tr><td>Inner join on a non-unique key</td><td>One-to-many or many-to-many multiplication</td><td>Expected uniqueness/grain test and duplicate check</td></tr><tr><td>Outer join plus aggregate</td><td>NULL-preserved rows counted incorrectly</td><td>Use <code>COUNT(column)</code> intentionally, not only <code>COUNT(*)</code></td></tr><tr><td>Subquery without correlation</td><td>Scalar subquery returns multiple rows</td><td>Declare expected aggregate or enforce uniqueness</td></tr><tr><td>Union versus union all</td><td>De-duplication adds work and may hide source collision</td><td>Choose <code>UNION ALL</code> when inputs are known disjoint</td></tr>
+  </tbody></table><pre><code>-- Count before the business aggregation
+WITH joined AS (
+  SELECT o.order_id, l.line_id, d.discount_id
+  FROM orders o
+  JOIN order_lines l ON l.order_id = o.order_id
+  LEFT JOIN discounts d ON d.order_id = o.order_id
+)
+SELECT COUNT(*) AS joined_rows,
+       COUNT(DISTINCT order_id) AS orders
+FROM joined;</code></pre></section>
+
+  <section class="lesson" id="windows"><h2>2. Window functions</h2><p>A window function computes across related rows without collapsing them. Partitioning defines peer groups, ordering defines sequence, and the frame defines which rows contribute.</p><pre><code>SELECT order_id,
+       customer_id,
+       created_at,
+       total,
+       ROW_NUMBER() OVER (
+         PARTITION BY customer_id ORDER BY created_at DESC
+       ) AS recency_rank,
+       SUM(total) OVER (
+         PARTITION BY customer_id
+       ) AS lifetime_total,
+       AVG(total) OVER (
+         PARTITION BY customer_id
+         ORDER BY created_at
+         ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+       ) AS trailing_7_order_avg
+FROM orders;</code></pre><table><thead><tr><th>Function</th><th>Use</th><th>Tie semantics</th></tr></thead><tbody><tr><td><code>ROW_NUMBER</code></td><td>Arbitrary or explicit unique position</td><td>Every row receives a different number; tie ordering must be deterministic</td></tr><tr><td><code>RANK</code></td><td>Competition ranking</td><td>Ties share rank and create gaps</td></tr><tr><td><code>DENSE_RANK</code></td><td>Competition ranking without gaps</td><td>Ties share rank, next rank increments once</td></tr><tr><td><code>LAG</code>/<code>LEAD</code></td><td>Compare adjacent rows</td><td>Depends on window order</td></tr></tbody></table></section>
+
+  <section class="lesson" id="cte"><h2>3. CTEs, recursion, EXISTS, and relational testing</h2><p>A common table expression names a query stage. Use it to clarify grain and reusable stages, not to assume materialization. Modern optimizers may inline, delay, or materialize it.</p><pre><code>WITH RECURSIVE category_tree (category_id, parent_id, depth, path) AS (
+  SELECT category_id, parent_id, 0,
+         CAST(category_id AS VARCHAR(1000))
+  FROM categories
+  WHERE parent_id IS NULL
+  UNION ALL
+  SELECT c.category_id, c.parent_id, t.depth + 1,
+         t.path || '/' || c.category_id
+  FROM categories c
+  JOIN category_tree t ON t.category_id = c.parent_id
+  WHERE t.depth &lt; 50
+)
+SELECT * FROM category_tree;</code></pre><p>Use <code>EXISTS</code> for membership when only presence matters; it often expresses intent better than joining and de-duplicating. Guard recursive queries against cycles and maximum depth.</p></section>
+
+  <section class="lesson" id="indexes"><h2>4. Index design from query patterns</h2><p>An index is redundant physical data that accelerates access at write, storage, and maintenance cost. Start with frequent, selective access paths and foreign keys used by joins. A primary key does not mean every other lookup is indexed.</p><table><thead><tr><th>Index property</th><th>Question</th><th>Common guidance</th></tr></thead><tbody><tr><td>Column order</td><td>Which equality and range predicates are used?</td><td>Leading equality columns, then range/order columns; verify with plan</td></tr><tr><td>Selectivity</td><td>How many rows remain?</td><td>Very low selectivity alone may not justify the index</td></tr><tr><td>Covering columns</td><td>Can the engine answer from index data only?</td><td>Trade payload/width against table visits</td></tr><tr><td>Partial/filtered</td><td>Is only a small meaningful subset queried?</td><td>Useful when predicate is stable and optimizer-compatible</td></tr><tr><td>Write cost</td><td>How often do indexed values change?</td><td>Monitor size, maintenance, insert latency, and page splits</td></tr></tbody></table><pre><code>Query:
+SELECT order_id, status, total
+FROM orders
+WHERE customer_id = :customer
+  AND created_at &gt;= :from_date
+ORDER BY created_at DESC
+FETCH FIRST 50 ROWS ONLY;
+
+Candidate:
+INDEX (customer_id, created_at DESC)
+
+Then measure: rows read, buffer hits, sort removed,
+index-only/covering behavior, write overhead, and p99 latency.</code></pre></section>
+
+  <section class="lesson" id="plans"><h2>5. Reading execution plans and measuring queries</h2><p>A plan describes access methods, join algorithms, estimates, row movement, and work. Compare estimated versus actual rows. A small estimation error can cascade through nested loops and sorts.</p><table><thead><tr><th>Plan signal</th><th>What to investigate</th></tr></thead><tbody><tr><td>Sequential/full scan</td><td>Expected for small/unfiltered data; suspicious for selective lookup without a usable index</td></tr><tr><td>Index scan but many rows read</td><td>Low selectivity, wide range, stale statistics, implicit conversion</td></tr><tr><td>Sort/spill</td><td>Index order, memory allocation, intermediate width, LIMIT position</td></tr><tr><td>Nested loop with huge outer input</td><td>Repeated lookups, cardinality estimate, join ordering, batched/key lookup strategy</td></tr><tr><td>Hash/merge join at unexpected time</td><td>Memory/grant pressure, sort/index order, distribution statistics</td></tr></tbody></table><ol><li>Capture the exact parameter values, query, schema version, and runtime settings.</li><li>Measure actual rows, time, reads, memory, and repeated-run cache effects.</li><li>Change one factor at a time: data shape, index, predicate, statistics, or query.</li><li>Test regressions on cold and warm cache, representative concurrency, and multiple parameter distributions.</li><li>Explain why the final plan is acceptable, not merely that the latest run is faster.</li></ol></section>
+
+  <section class="lesson" id="concurrency"><h2>6. Transactions, isolation, and locking</h2><p>Concurrent correctness depends on the isolation level and the database's lock/MVCC implementation. Standard isolation phenomena include dirty reads, non-repeatable reads, phantom rows, and write skew.</p><table><thead><tr><th>Phenomenon</th><th>Meaning</th><th>Typical protection</th></tr></thead><tbody><tr><td>Dirty read</td><td>Read an uncommitted value that may roll back</td><td>READ COMMITTED or stronger</td></tr><tr><td>Non-repeatable read</td><td>Same row changes between reads in one transaction</td><td>REPEATABLE READ/snapshot or explicit locking</td></tr><tr><td>Phantom</td><td>Row set changes because another transaction inserts/deletes</td><td>Serializable or key/range strategy</td></tr><tr><td>Lost update</td><td>Two writers overwrite one another's change</td><td>Atomic update, row lock, compare-and-swap, serializable</td></tr><tr><td>Write skew</td><td>Two transactions preserve local constraints but violate a cross-row invariant</td><td>Serializable or explicit shared-row lock</td></tr></tbody></table><pre><code>-- Prefer an atomic update over read/modify/write when possible
+UPDATE inventory
+SET available = available - 1
+WHERE sku_id = :sku
+  AND available &gt; 0;
+
+-- Check affected row count. It must be exactly one to reserve inventory.</code></pre><p>Deadlocks are correctness responses to cyclic lock waits. Acquire locks in a stable order, shorten transactions, avoid user/network waits while locking, use bounded retries for deadlock victims, and make retried operations idempotent.</p></section>
+
+  <section class="lesson" id="pagination"><h2>7. Pagination, updates, and migrations</h2><h3>Keyset pagination</h3><pre><code>SELECT order_id, created_at, total
+FROM orders
+WHERE created_at &lt; :last_created_at
+   OR (created_at = :last_created_at AND order_id &lt; :last_order_id)
+ORDER BY created_at DESC, order_id DESC
+FETCH FIRST 50 ROWS ONLY;</code></pre><p>Offset pagination becomes expensive at large offsets because the engine must scan or sort skipped rows. Use a unique, stable cursor. In mutating datasets, document whether inserted/deleted rows change page membership.</p><h3>Expand-migrate-contract</h3><ol><li>Add the compatible target representation while old code continues to work.</li><li>Deploy writers that populate both; verify differences.</li><li>Backfill in bounded, restartable batches with progress and quality checks.</li><li>Switch reads and writes progressively.</li><li>Remove old columns or constraints only after rollback and retention windows close.</li></ol><div class="callout"><strong>Migration safety</strong>A database deployment is a mixed-version distributed-system event. The schema must support old and new application versions in every supported rollout order.</div></section>
+
+  <section class="lesson" id="testing"><h2>8. SQL testing and intermediate capstone</h2><ul><li>Use fixtures that cover nulls, duplicates, boundary dates, collation, timezone changes, and large/skewed distributions.</li><li>Test constraints by trying to violate them; do not only verify successful insertions.</li><li>Keep query correctness tests separate from benchmark plans and latency tests.</li><li>Run concurrency tests for lost update, lock timeout, retry, and idempotency.</li><li>Version expected schema/query-plan contracts where plan shape is operationally consequential.</li></ul><div class="exercise"><strong>Capstone</strong>Design a paid-article system with authors, revisions, purchases, entitlement, and usage events. Add keyset pagination, a rolling seven-day window metric, representative indexes, a plan review, a serialization/deadlock scenario, and an expand/contract migration from a single status column to a state table.</div></section>
+
+  <section class="lesson" id="sources"><h2>Further reading</h2><ul><li><a href="https://use-the-index-luke.com/" target="_blank" rel="noreferrer">Use The Index, Luke</a></li><li><a href="https://www.postgresql.org/docs/current/using-explain.html" target="_blank" rel="noreferrer">PostgreSQL EXPLAIN guide</a></li><li><a href="https://dev.mysql.com/doc/refman/en/explain-output.html" target="_blank" rel="noreferrer">MySQL EXPLAIN output</a></li><li><a href="https://learn.microsoft.com/sql/relational-databases/performance/execution-plans" target="_blank" rel="noreferrer">SQL Server execution plans</a></li></ul></section>
+  <div class="lesson-footer"><a class="lesson-link" href="sql-101-foundations-handbook.html">← SQL 101</a><a class="lesson-link" href="sql-301-advanced-handbook.html">Continue: SQL 301 →</a></div><footer class="site-footer">Database learning path · SQL 201 · Updated 2026-11-30</footer>
+</main></body></html>

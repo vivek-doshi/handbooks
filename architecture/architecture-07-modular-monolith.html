@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="A comprehensive engineering guide to designing and operating a modular monolith: domain boundaries, module communication, database patterns, testing, and migration.">
   <title>07. Modular Monolith | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">07 / 13 · Intermediate</span>
+    <span class="path-progress">07 / 13 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-06-low-level-design.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 07 · Intermediate · Strong boundaries, simple operations</div>
+      <div class="eyebrow">Step 07 · Advanced · Modular boundaries at production scale</div>
       <h1>The modular monolith</h1>
       <p class="lede">A modular monolith is a single deployable application with rigorously enforced domain boundaries, encapsulated data ownership, and explicit inter-module contracts. It captures the operational simplicity of in-process communication while preventing architectural rot.</p>
       <div class="hero-meta">
@@ -260,12 +260,36 @@ public void Orders_Should_Not_Reference_Inventory_Internal() {
       </ol>
     </section>
 
+    <section class="lesson" id="expert-modularity">
+      <h2>8. Expert Modular Monolith: Operational and Evolutionary Boundaries</h2>
+      <p>Logical modules are only the beginning. At scale, enforce data, transaction, ownership, failure-isolation, and migration boundaries while preserving the economic and latency advantages of a single deployable.</p>
+      <table>
+        <thead><tr><th>Boundary</th><th>Strong Implementation</th><th>Failure if Weak</th></tr></thead>
+        <tbody>
+          <tr><td>Code dependency</td><td>Public API packages, internal visibility, architecture tests, generated contracts</td><td>Compile-time shortcuts create a distributed-looking monolith with none of the benefits</td></tr>
+          <tr><td>Persistence</td><td>Owned schema, explicit replication or API access, no cross-module foreign keys</td><td>Every module becomes coupled through shared joins and migration ordering</td></tr>
+          <tr><td>Transactions</td><td>Local transaction per aggregate; outbox for cross-module effects</td><td>Large global transactions hide distributed business coupling</td></tr>
+          <tr><td>Runtime resources</td><td>Module-specific bulkheads, queues, timeouts, and budgeted background work</td><td>One noisy module consumes all threads, connections, or memory</td></tr>
+          <tr><td>Ownership</td><td>Named maintainer group, API compatibility policy, independent test slice</td><td>Technical boundaries exist but organizational coordination remains global</td></tr>
+        </tbody>
+      </table>
+      <h3>Production Extraction Readiness</h3>
+      <p>Extract only when a boundary has proved an independent need, not because the package diagram looks service-like. Require a stable public contract, authoritative data, bounded latency semantics, an operable outbox/saga if transactions cross the seam, and a shadow/decomposition test. The first release should preserve behavior and rollback traffic—not redesign the domain and topology simultaneously.</p>
+      <ul>
+        <li>Measure cross-module call volume, synchronous chain depth, and transactional coupling.</li>
+        <li>Track schema change coupling and lead time by module, not merely package build duration.</li>
+        <li>Protect the monolith with per-module connection pools, executor budgets, and timeout propagation.</li>
+        <li>Document the exact trigger that would justify independent deployment and the evidence required to reverse it.</li>
+      </ul>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>8. Practical Exercises</h2>
+      <h2>9. Practical Exercises</h2>
       <ol>
         <li><strong>Module Boundary Design:</strong> Take a streaming video platform (like Netflix). Identify 4 core modules (e.g., Billing, Video Catalog, Recommendation, Streaming Session). Define the public contracts and DTOs exchanged between Catalog and Recommendation.</li>
         <li><strong>Automated Fitness Function Setup:</strong> Configure an automated architecture test using ArchUnit, NetArchTest, or ESLint boundaries that fails if any file in <code>/features/checkout</code> imports directly from <code>/features/inventory/db</code>.</li>
         <li><strong>Data Boundary Refactoring:</strong> Given a legacy SQL query that joins <code>orders</code>, <code>customers</code>, and <code>shipping_providers</code> across 3 domain boundaries, refactor the flow using domain events and localized data caching.</li>
+        <li><strong>Extraction Decision Record:</strong> Identify one module in a modular monolith that is a candidate for extraction. Produce an ADR that quantifies team coupling, resource needs, schema ownership, rollback sequence, network latency impact, failure behavior, and the metric that must improve after extraction.</li>
       </ol>
     </section>
 
@@ -283,7 +307,7 @@ public void Orders_Should_Not_Reference_Inventory_Internal() {
       <a class="lesson-link" href="architecture-06-low-level-design.html">← Previous: Low-level design</a>
       <a class="lesson-link" href="architecture-08-event-driven-systems.html">Next lesson: Event-driven systems →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Modularity pays dividends when boundaries are enforced by code and tests.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Modularity pays dividends when boundaries are enforced by code and tests.</footer>
   </main>
 </body>
 </html>

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="handbook-version" content="v1">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Networking 101: detailed beginner foundations for IP addresses, binary, subnet masks, CIDR, gateways, DNS, ports, TCP, UDP, HTTP, TLS, switching, routing, and troubleshooting.">
+  <title>Networking 101: Foundations | Networking Learning Path</title>
+  <link rel="stylesheet" href="learning-path.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to lesson</a>
+  <header class="course-header">
+    <a class="brand" href="../index.html"><span>Networking Path</span> / Handbooks</a>
+    <span class="path-progress">101 / Beginner</span>
+    <nav class="course-nav"><a href="../index.html">All handbooks</a><a href="networking-202-infrastructure-handbook.html">Next: 202 →</a></nav>
+  </header>
+  <main class="course" id="main">
+    <section class="hero">
+      <div class="eyebrow">Networking 101 · Beginner · Build the mental model</div>
+      <h1>Networking foundations: packets, IP addresses, masks, and subnets</h1>
+      <p class="lede">Networking is the engineering of moving bytes between endpoints through named addresses, local links, routers, stateful devices, and application protocols. This handbook starts at first principles and teaches you how to calculate subnets and reason about a packet from source to destination.</p>
+      <div class="hero-meta"><span class="badge">IP and MAC</span><span class="badge">Subnetting</span><span class="badge">CIDR</span><span class="badge">DNS and ports</span><span class="badge">TCP/UDP</span><span class="badge">Troubleshooting</span></div>
+    </section>
+
+    <section class="lesson" id="model">
+      <h2>1. What a network actually does</h2>
+      <p>A network connects independent systems so an application on one system can exchange bytes with an application on another. It does not guarantee that every packet arrives. It creates a layered mechanism for naming, locating, transporting, securing, and finally interpreting data.</p>
+      <table>
+        <thead><tr><th>Layer</th><th>Question answered</th><th>Common technologies</th></tr></thead>
+        <tbody>
+          <tr><td>Physical / Link</td><td>How are bits carried on this local medium, and which local device receives this frame?</td><td>Ethernet, Wi-Fi, MAC addresses, switches, VLANs</td></tr>
+          <tr><td>Internet</td><td>How does a packet reach a remote network?</td><td>IPv4, IPv6, routing, ICMP</td></tr>
+          <tr><td>Transport</td><td>Which process receives the bytes, and is delivery reliable or not?</td><td>TCP, UDP, ports, TLS runs over transport</td></tr>
+          <tr><td>Application</td><td>What do the bytes mean?</td><td>DNS, HTTP, SMTP, SSH, database protocols</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Encapsulation</strong> means each layer adds its own header. HTTP data is placed in a TCP segment, then in an IP packet, then in an Ethernet frame. Routers primarily inspect IP; switches primarily inspect MAC addresses; applications inspect HTTP or another application protocol.</p>
+      <pre><code>Ethernet frame
+  [ destination MAC ][ source MAC ][ Ethernet type ]
+    IP packet
+      [ source IP ][ destination IP ][ protocol ]
+        TCP segment
+          [ source port ][ destination port ][ flags ][ sequence ]
+            HTTP request bytes</code></pre>
+    </section>
+
+    <section class="lesson" id="addresses">
+      <h2>2. MAC, IPv4, and IPv6 addresses</h2>
+      <h3>MAC address: local delivery</h3>
+      <p>A MAC address identifies a network interface on a local broadcast domain, not a global destination. A switch learns which MAC is reachable through which port. MAC addresses can change, so they are unsuitable as a stable internet identity. ARP maps a known IPv4 address to the MAC address used on the local network; IPv6 uses Neighbor Discovery instead.</p>
+      <h3>IPv4 address: network location</h3>
+      <p>An IPv4 address has 32 bits, commonly written as four decimal octets, for example <code>192.168.20.14</code>. Its meaning is divided into a network portion and a host/interface portion by the subnet mask or prefix length. The address does not independently tell you that division.</p>
+      <pre><code>192 . 168 . 020 . 014
+11000000.10101000.00010100.00001110</code></pre>
+      <h3>IPv6 address: expanded address space</h3>
+      <p>IPv6 has 128 bits, shown as hexadecimal groups. Leading zeros in a group and one run of zero groups may be compressed. <code>2001:0db8:0000:0000:0000:ff00:0042:8329</code> becomes <code>2001:db8::ff00:42:8329</code>. Common subnet sizes are far larger than IPv4 networks; a <code>/64</code> is common for a local IPv6 interface subnet.</p>
+      <table>
+        <thead><tr><th>IPv4 class</th><th>Address range</th><th>Intent</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Private</td><td><code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code></td><td>Internal routing domains</td><td>Not directly routable on the public Internet</td></tr>
+          <tr><td>Loopback</td><td><code>127.0.0.0/8</code></td><td>Local host test</td><td><code>127.0.0.1</code> never leaves the machine</td></tr>
+          <tr><td>Link-local</td><td><code>169.254.0.0/16</code></td><td>Local link auto-configuration</td><td>Routers do not forward it</td></tr>
+          <tr><td>Multicast</td><td><code>224.0.0.0/4</code></td><td>One-to-many delivery</td><td>Used by protocols and specialized applications</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="lesson" id="subnetting">
+      <h2>3. Subnet masks and CIDR: the essential skill</h2>
+      <p>A subnet is a range of addresses that a host treats as locally reachable. The subnet mask marks which bits represent the network. A binary <code>1</code> means “network bit”; a binary <code>0</code> means “host bit.” CIDR prefix notation, such as <code>/24</code>, says the first 24 of 32 bits are network bits.</p>
+      <pre><code>IP:     192.168.20.14  = 11000000.10101000.00010100.00001110
+Mask:   255.255.255.0  = 11111111.11111111.11111111.00000000
+AND:    192.168.20.0   = 11000000.10101000.00010100.00000000</code></pre>
+      <p>For a conventional IPv4 subnet:</p>
+      <ul>
+        <li>Total addresses: <code>2^(32 - prefix)</code>.</li>
+        <li>Network address: all host bits set to zero.</li>
+        <li>Broadcast address: all host bits set to one.</li>
+        <li>Usually usable host addresses: total minus network and broadcast (<code>2^(32-prefix) - 2</code>).</li>
+      </ul>
+      <table>
+        <thead><tr><th>Prefix</th><th>Mask</th><th>Total addresses</th><th>Usable IPv4 hosts</th><th>Block size</th></tr></thead>
+        <tbody>
+          <tr><td>/8</td><td>255.0.0.0</td><td>16,777,216</td><td>16,777,214</td><td>16,777,216</td></tr>
+          <tr><td>/16</td><td>255.255.0.0</td><td>65,536</td><td>65,534</td><td>65,536</td></tr>
+          <tr><td>/24</td><td>255.255.255.0</td><td>256</td><td>254</td><td>256</td></tr>
+          <tr><td>/25</td><td>255.255.255.128</td><td>128</td><td>126</td><td>128</td></tr>
+          <tr><td>/26</td><td>255.255.255.192</td><td>64</td><td>62</td><td>64</td></tr>
+          <tr><td>/27</td><td>255.255.255.224</td><td>32</td><td>30</td><td>32</td></tr>
+          <tr><td>/28</td><td>255.255.255.240</td><td>16</td><td>14</td><td>16</td></tr>
+          <tr><td>/30</td><td>255.255.255.252</td><td>4</td><td>2</td><td>4</td></tr>
+          <tr><td>/32</td><td>255.255.255.255</td><td>1</td><td>1 route host</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <h3>Worked example: /26</h3>
+      <p>For <code>10.44.8.70/26</code>, two host bits are borrowed from the final octet and six host bits remain. The block size is 64, so the blocks begin at 0, 64, 128, and 192. Address 70 belongs to 64–127.</p>
+      <pre><code>Network:       10.44.8.64
+Broadcast:     10.44.8.127
+First usable:  10.44.8.65
+Last usable:   10.44.8.126
+Usable hosts:  62</code></pre>
+      <h3>Why subnets are required</h3>
+      <ul>
+        <li><strong>Routing boundaries:</strong> routers move traffic between subnets.</li>
+        <li><strong>Broadcast containment:</strong> broadcasts are not forwarded between normal subnets.</li>
+        <li><strong>Security zones:</strong> firewall rules can clearly distinguish frontend, application, and data networks.</li>
+        <li><strong>Address allocation:</strong> smaller ranges can be assigned to teams, zones, sites, or environments.</li>
+        <li><strong>Failure containment:</strong> bad clients and link-local failures have a smaller blast radius.</li>
+      </ul>
+      <div class="callout"><strong>Cloud exception</strong>Cloud providers reserve some addresses from every subnet for platform services, routers, and DNS. The formula “total minus two” is useful IPv4 theory, but cloud usable capacity must be checked against the provider.</div>
+    </section>
+
+    <section class="lesson" id="routing">
+      <h2>4. How one host decides where to send a packet</h2>
+      <p>The sender uses its own address, mask, and routing table. It applies the mask to destination and configured routes. If the destination appears local, it resolves the destination MAC and sends directly. If it is remote, it sends the Ethernet frame to the default gateway's MAC, while the IP packet still retains the final destination IP.</p>
+      <ol>
+        <li><strong>Local test:</strong> Is <code>destination IP AND local mask</code> equal to my network?</li>
+        <li><strong>Route lookup:</strong> Find the most specific prefix in the local routing table (longest prefix match).</li>
+        <li><strong>ARP/ND:</strong> Find the MAC for the next-hop router or local destination.</li>
+        <li><strong>Hop forwarding:</strong> Each router decrements TTL and chooses its own next hop.</li>
+        <li><strong>Final delivery:</strong> The last-hop router resolves the final device MAC and sends the frame.</li>
+      </ol>
+      <pre><code>Host 10.44.8.70/26 sends to 10.44.9.20:
+  remote, because 10.44.8.64 is not the destination /26 network
+  route 0.0.0.0/0 via 10.44.8.65
+  ARP for 10.44.8.65
+  send frame to gateway MAC; IP destination remains 10.44.9.20</code></pre>
+    </section>
+
+    <section class="lesson" id="protocols">
+      <h2>5. Ports, TCP, UDP, DNS, HTTP, and TLS</h2>
+      <table>
+        <thead><tr><th>Protocol</th><th>What it guarantees</th><th>Typical use</th></tr></thead>
+        <tbody>
+          <tr><td>UDP</td><td>Connectionless datagrams; no built-in retransmission or ordering</td><td>DNS, VPNs, streaming, QUIC, telemetry</td></tr>
+          <tr><td>TCP</td><td>Reliable ordered byte stream with retransmission and congestion control</td><td>Traditional HTTP/1.1, databases, SSH, file transfer</td></tr>
+          <tr><td>DNS</td><td>Name-to-record resolution, with caching and authority hierarchy</td><td>Map a name to A/AAAA, CNAME, MX, TXT, SRV records</td></tr>
+          <tr><td>HTTP</td><td>Application request/response semantics</td><td>Browsers, APIs, health checks, service traffic</td></tr>
+          <tr><td>TLS</td><td>Confidentiality, integrity, server identity, optionally client identity</td><td>HTTPS and other protected protocols</td></tr>
+        </tbody>
+      </table>
+      <p>A TCP connection is identified by source IP, source port, destination IP, destination port, and protocol. A server may listen on <code>0.0.0.0:443</code>, but thousands of clients can each have distinct connection tuples because their source IP/port values differ.</p>
+      <h3>The DNS sequence</h3>
+      <ol><li>The application calls the system resolver.</li><li>The resolver may use a local/enterprise cache.</li><li>If absent, a recursive resolver queries root, TLD, and authoritative servers as needed.</li><li>Answers are cached for the record TTL.</li><li>The application connects to the returned address, subject to happy-eyeballs and fallback policies.</li></ol>
+      <div class="example"><strong>Important distinction</strong>A successful DNS lookup proves only that a name resolved. It does not prove that a port is open, a firewall permits the path, TLS trusts the certificate, or the application is healthy.</div>
+    </section>
+
+    <section class="lesson" id="devices">
+      <h2>6. Switches, routers, firewalls, and load balancers</h2>
+      <table>
+        <thead><tr><th>Device</th><th>Primary job</th><th>Beginner mental model</th></tr></thead>
+        <tbody>
+          <tr><td>Switch</td><td>Forward Ethernet frames inside local networks</td><td>“Which port learned this MAC?”</td></tr>
+          <tr><td>Router</td><td>Forward IP packets between networks</td><td>“Which route is the best next hop?”</td></tr>
+          <tr><td>Firewall</td><td>Permit or deny flows by identity, addresses, ports, state, and sometimes application</td><td>“Does policy permit this connection?”</td></tr>
+          <tr><td>NAT device</td><td>Translate address/port mappings, typically private-to-public</td><td>“Which internal connection owns this public mapping?”</td></tr>
+          <tr><td>Load balancer</td><td>Distribute client requests across healthy application endpoints</td><td>“Which healthy backend should receive this request?”</td></tr>
+        </tbody>
+      </table>
+      <p>A route gets traffic to a destination network. A firewall decides whether it may pass. A load balancer selects an application endpoint. These are different responsibilities even when one product combines them.</p>
+    </section>
+
+    <section class="lesson" id="troubleshooting">
+      <h2>7. A repeatable beginner troubleshooting method</h2>
+      <ol>
+        <li><strong>Define failure precisely:</strong> which source, destination, protocol, time, and expected result?</li>
+        <li><strong>Check local addressing:</strong> interface state, assigned IP, prefix, gateway, and duplicate addresses.</li>
+        <li><strong>Test resolution:</strong> query the intended resolver for A/AAAA/CNAME records.</li>
+        <li><strong>Check local route:</strong> use a route table, longest-prefix route, VPN, or policy routing rule.</li>
+        <li><strong>Test adjacent hop:</strong> ping may be blocked; an ARP/ND check or packet capture can be stronger evidence.</li>
+        <li><strong>Test transport:</strong> attempt the exact TCP port or UDP flow and inspect firewall state/logs.</li>
+        <li><strong>Test application/TLS:</strong> inspect HTTP status, certificate chain, SNI, and server name.</li>
+        <li><strong>Compare a working control path:</strong> same source/different destination or different source/same destination.</li>
+      </ol>
+      <pre><code>ip addr (Linux)              ipconfig (Windows)
+ip route                    route print
+ip neigh                    arp -a
+nslookup name               Resolve-DnsName name
+curl -v https://service     Test-NetConnection host -Port 443
+ping is a hint, not proof: it may be blocked while the application works</code></pre>
+      <div class="exercise"><strong>Beginner lab</strong>Assign three hosts to <code>192.168.50.0/26</code>. Use addresses <code>.1</code>, <code>.30</code>, and <code>.65</code>. Explain why the third host cannot communicate directly, calculate each subnet, identify the correct gateway, and document the commands and expected route/ARP observations after repair.</div>
+    </section>
+
+    <section class="lesson" id="check">
+      <h2>8. 101 knowledge check</h2>
+      <ol>
+        <li>Calculate network, broadcast, first host, and last host for <code>172.20.90.200/27</code>.</li>
+        <li>How many conventional usable IPv4 hosts are present in a <code>/22</code>?</li>
+        <li>A host and gateway share a /16 but are configured with different gateway masks. What failure can result?</li>
+        <li>Why does a successful TCP connection to port 443 not guarantee a healthy HTTP application?</li>
+        <li>Explain why DNS can resolve correctly while the service is still unreachable.</li>
+      </ol>
+    </section>
+
+    <section class="lesson" id="sources">
+      <h2>Further reading</h2>
+      <ul>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc791" target="_blank" rel="noreferrer">RFC 791: Internet Protocol</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc8200" target="_blank" rel="noreferrer">RFC 8200: Internet Protocol Version 6</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc1918" target="_blank" rel="noreferrer">RFC 1918: Private IPv4 address allocation</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc1034" target="_blank" rel="noreferrer">RFC 1034: DNS concepts</a></li>
+      </ul>
+    </section>
+    <div class="lesson-footer"><a class="lesson-link" href="../index.html">← Catalog</a><a class="lesson-link" href="networking-202-infrastructure-handbook.html">Continue: Networking 202 →</a></div>
+    <footer class="site-footer">Networking learning path · 101 · Updated 2026-11-30</footer>
+  </main>
+</body>
+</html>

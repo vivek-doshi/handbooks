@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-27">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="Intermediate: continuous training, pipeline design, orchestrators (Airflow, Kubeflow Pipelines, Argo, Dagster, Prefect, cloud services), caching, distributed training and hyperparameter search.">
   <title>04. Training Pipelines and Orchestration | MLOps Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -60,11 +60,17 @@ compiler.Compiler().compile(pipeline, "churn.yaml")   # then submit to the KFP s
     <section class="lesson" id="exercise">
       <h2>Practice</h2><div class="exercise"><strong>Practice</strong><ol><li>Convert a notebook into three pipeline stages with explicit inputs and outputs.</li><li>Run it twice and confirm caching skips unchanged stages.</li></ol></div>
     </section>
+    <section class="lesson" id="current-orchestration">
+      <h2>Current orchestration: assets, work queues, and GPU-aware scheduling</h2><p>Pipeline orchestration is converging on two complementary layers: workflow/dataflow systems that express dependencies and runs, and cluster schedulers that reserve scarce accelerators and all required workers.</p>
+      <table><thead><tr><th>Layer</th><th>Examples</th><th>Operational question</th></tr></thead><tbody><tr><td>Pipeline graph / assets</td><td>Airflow, Dagster, Prefect, Flyte, Argo, Kubeflow Pipelines</td><td>Can one run be reproduced and observed from input snapshot to registered output?</td></tr><tr><td>Distributed training</td><td>Kubeflow Trainer v2, Ray Train, framework launchers</td><td>Can multiple framework workers be created, checkpointed, resumed, and cancelled as one job?</td></tr><tr><td>Queue and quota</td><td>Kueue, Volcano, KAI, cloud batch queues</td><td>Are GPU/memory/capability requests admitted fairly without partial gang deadlocks?</td></tr><tr><td>Device allocation</td><td>Kubernetes Dynamic Resource Allocation and accelerator plugins</td><td>Is quota charged for the actual device/capacity and not double-counted by scheduler/resource claims?</td></tr></tbody></table>
+      <h3>Kubeflow Trainer v2 direction</h3><p>The newer TrainJob-style API unifies framework jobs and uses Kubernetes-native building blocks, with Kueue-aware scheduling, gang admission, workload-aware initialization, and shared data/model initialization patterns. Treat framework support, operator version, JobSet/LeaderWorkerSet, checkpoint store, and scheduler compatibility as one tested platform release.</p>
+      <h3>Reliability contract</h3><ul><li>Every external input has an immutable version and validation result.</li><li>Every stage has retry semantics, idempotency key, timeout, and side-effect boundary.</li><li>GPU jobs checkpoint frequently enough to make spot interruption economical and restart safely.</li><li>Queue age, admission reason, GPU allocation, utilization, checkpoint restore, and preemption are visible.</li><li>Artifact registration happens only after evaluation; partial failed outputs cannot become latest.</li></ul>
+    </section>
     <section class="lesson" id="sources">
-      <h2>Further reading</h2><ul class="reading-list"><li><a href="https://www.kubeflow.org/docs/" target="_blank" rel="noreferrer">Kubeflow docs</a> &mdash; pipelines, trainer, katib, kserve</li><li><a href="https://airflow.apache.org/docs/" target="_blank" rel="noreferrer">Apache Airflow</a> &mdash; orchestration</li><li><a href="https://docs.dagster.io" target="_blank" rel="noreferrer">Dagster</a> &mdash; asset based orchestration</li><li><a href="https://docs.metaflow.org" target="_blank" rel="noreferrer">Metaflow</a> &mdash; ML workflows</li></ul>
+      <h2>Further reading</h2><ul class="reading-list"><li><a href="https://github.com/kubeflow/trainer" target="_blank" rel="noreferrer">Kubeflow Trainer</a> &mdash; TrainJob, distributed training, Kueue integration.</li><li><a href="https://kueue.sigs.k8s.io/docs/concepts/dynamic_resource_allocation/" target="_blank" rel="noreferrer">Kueue Dynamic Resource Allocation</a> &mdash; accelerator quota and device allocation.</li><li><a href="https://www.kubeflow.org/docs/" target="_blank" rel="noreferrer">Kubeflow docs</a> &mdash; pipelines, trainer, katib, kserve</li><li><a href="https://airflow.apache.org/docs/" target="_blank" rel="noreferrer">Apache Airflow</a> &mdash; orchestration</li><li><a href="https://docs.dagster.io" target="_blank" rel="noreferrer">Dagster</a> &mdash; asset based orchestration</li><li><a href="https://docs.metaflow.org" target="_blank" rel="noreferrer">Metaflow</a> &mdash; ML workflows</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="mlops-03-experiment-tracking-registry-handbook.html">&larr; Previous: Tracking and Registry</a><a class="lesson-link" href="mlops-05-devops-for-ml-handbook.html">Next lesson: DevOps for ML &rarr;</a></div>
-    <footer class="site-footer">MLOps path &middot; Updated 2026-10-27 &middot; Models, prices and APIs change quickly; verify against official documentation and measure on your own data</footer>
+    <footer class="site-footer">MLOps path &middot; Updated 2026-11-30 &middot; Models, prices and APIs change quickly; verify against official documentation and measure on your own data</footer>
   </main>
 </body>
 </html>

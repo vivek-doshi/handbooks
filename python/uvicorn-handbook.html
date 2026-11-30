@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="handbook-version" content="v1">
-<meta name="last-updated" content="2026-05-25">
+<meta name="handbook-version" content="v2">
+<meta name="last-updated" content="2026-11-30">
 <title>Uvicorn Handbook — Reference Guide</title>
 <meta name="description" content="Comprehensive handbook on Uvicorn — Reference Guide. Covers core concepts, architecture, implementation patterns, best practices, and practical examples.">
 <meta name="keywords" content="handbook, guide, tutorial, best practices, reference, developer, uvicorn, python">
@@ -358,8 +358,8 @@
 </style>
 </head>
 <body>
-<div hidden data-handbook-signature="v1|2026-05-25"></div>
-<div class="handbook-version-chip">V1</div>
+<div hidden data-handbook-signature="v2|2026-11-30"></div>
+<div class="handbook-version-chip">V2</div>
 
 <div class="floating-actions">
   <a class="floating-link" href="../index.html" aria-label="Back to handbooks index" title="Back to handbooks index">
@@ -1671,6 +1671,25 @@ uvicorn main:app</div>
         <strong>Further reading:</strong> Official docs at <code>www.uvicorn.org</code>. ASGI spec at <code>asgi.readthedocs.io</code>. For FastAPI-specific deployment patterns see <code>fastapi.tiangolo.com/deployment</code>. For benchmarks, check <code>www.techempower.com/benchmarks</code> (Python section).
       </div>
     </div>
+  </section>
+
+  <section class="section" id="deployment-track">
+    <div class="section-header"><span class="section-num">DEPLOY</span><h2>Uvicorn in the Web Specialist Track</h2></div>
+    <p>Uvicorn is an ASGI server, not an application framework. Use it with FastAPI, Starlette, Django ASGI, or another ASGI app. Treat process management, proxy trust, graceful shutdown, health, cancellation, and worker count as production design.</p>
+    <table><thead><tr><th>Concern</th><th>Current guidance</th></tr></thead><tbody>
+      <tr><td>Process management</td><td>Use Uvicorn's supported process manager or Gunicorn with the maintained <code>uvicorn-worker</code> package where Gunicorn lifecycle policy is required</td></tr>
+      <tr><td>Worker count</td><td>Benchmark; CPU-bound app/thread offload and async connection behavior differ. “2 × CPU” is not a universal rule</td></tr>
+      <tr><td>Reverse proxy</td><td>Set trusted forwarded/proxy header sources explicitly; never trust arbitrary client-forwarded headers</td></tr>
+      <tr><td>Graceful shutdown</td><td>Propagate SIGTERM, stop admission, drain requests/streams/jobs, bound timeout, and let orchestrator replace process</td></tr>
+      <tr><td>TLS</td><td>Terminate at the ingress/proxy for most deployments; end-to-end mTLS where required and certificate lifecycle is controlled</td></tr>
+      <tr><td>Observability</td><td>Access/error JSON logs, trace context, request/connection queue, event-loop lag, task lifetime, worker restart and OTel metrics</td></tr>
+    </tbody></table>
+    <pre><code># Example with maintained Gunicorn worker package
+pip install uvicorn-worker
+gunicorn app.main:app -k uvicorn_worker.UvicornWorker \
+  -w 4 --bind 0.0.0.0:8000 \
+  --graceful-timeout 30 --timeout 120</code></pre>
+    <div class="info-box note"><div class="info-icon">→</div><div class="info-content"><strong>Pairing:</strong> This is the deployment handbook for <a href="python-fastapi-handbook.html">FastAPI</a> and ASGI-capable <a href="django-handbook.html">Django</a>. Build application behavior in the framework guide; tune the server/process layer here.</div></div>
   </section>
 
 </main>

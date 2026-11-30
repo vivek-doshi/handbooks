@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="Five comprehensive real-world architecture case studies: e-commerce checkout, live multi-tenant analytics, real-time collaboration (Google Docs), social feeds, and cloud file storage.">
   <title>13. Architecture Case Studies | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">13 / 13 · Advanced</span>
+    <span class="path-progress">13 / 13 · Expert</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-12-togaf.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -21,7 +21,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 13 · Advanced · From problem to architecture</div>
+      <div class="eyebrow">Step 13 · Expert · From constraints to operable production systems</div>
       <h1>Architecture case studies: from use case to design</h1>
       <p class="lede">There is no universally "correct" architecture in isolation. Good architecture balances specific business requirements, quality attribute scenarios, operational constraints, and failure modes. These 5 comprehensive case studies illustrate how to derive defensible production architectures.</p>
       <div class="hero-meta">
@@ -329,10 +329,81 @@ Client B receives delta and renders character at exact coordinate without lockin
       </ul>
     </section>
 
+    <section class="lesson" id="expert-case-review">
+      <h2>7. Expert Case Review: Missing Production Questions</h2>
+      <p>A defensible case study must contain more than components and happy-path diagrams. Review each design through the following production lens and attach measurements, owners, and recovery procedures to the decisions.</p>
+      <table>
+        <thead><tr><th>Case</th><th>Critical Correctness Model</th><th>Failure / Abuse Scenario</th><th>Evidence Required Before Launch</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>E-commerce checkout</strong></td>
+            <td>Idempotent provider intent, payment-state machine, exactly one irreversible monetary effect</td>
+            <td>Client timeout after provider commit; duplicate callback; partial refund; reconciliation backlog</td>
+            <td>Kill/retry matrix, provider-state reconciliation drill, ledger invariants, RPO/RTO for order acceptance</td>
+          </tr>
+          <tr>
+            <td><strong>Multi-tenant analytics</strong></td>
+            <td>Tenant isolation at ingest, storage, query, cache, and export boundaries; watermark definition per event</td>
+            <td>Noisy tenant, late events, replay, cardinality explosion, retention deletion, cross-tenant aggregation leak</td>
+            <td>Per-tenant cost and query budgets, skew test, watermark SLA, access tests, backfill completion model</td>
+          </tr>
+          <tr>
+            <td><strong>Collaborative editing</strong></td>
+            <td>Operation ordering/convergence, persistence acknowledgement, access changes during edit, compaction semantics</td>
+            <td>Long offline branch, reconnect during ACL revocation, lost gateway acknowledgement, metadata/tombstone growth</td>
+            <td>Convergence property tests, offline duration bounds, snapshot restore, permission-cutoff behavior, client skew tests</td>
+          </tr>
+          <tr>
+            <td><strong>Social feed</strong></td>
+            <td>Timeline ordering, deletion propagation, visibility filters, hybrid fan-out consistency</td>
+            <td>Celebrities' sudden posts, fan-out backlog, blocked-user stale content, cache hot key, ranking change replay</td>
+            <td>Zipf/skew workload, freshness by cohort, backlog recovery time, mutation/deletion audit, cache stampede test</td>
+          </tr>
+          <tr>
+            <td><strong>Cloud file sync</strong></td>
+            <td>Chunk manifest integrity, per-tenant deduplication privacy, revision lineage, conflict semantics</td>
+            <td>Partial upload, malware-infected shared chunk, revoked share, conflicting offline rename/edit, restore after corruption</td>
+            <td>Resumable-upload matrix, manifest checksum, encryption-key ownership, restore drill, conflict audit, malware quarantine</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Expert Architecture Pack</h3>
+      <p>For every case, produce the following minimum artifacts:</p>
+      <ol>
+        <li>Functional boundaries, non-goals, dependencies, and authoritative data ownership.</li>
+        <li>Back-of-envelope capacity model with observed assumptions, peak factor, storage retention, and regional failover headroom.</li>
+        <li>Latency budget from client to durable result, including network, queue, and batching delay.</li>
+        <li>Correctness invariants, state machines, idempotency keys, ordering scope, and conflict rules.</li>
+        <li>Threat model covering tenant isolation, authorization, abuse, secret handling, retention, and recovery access.</li>
+        <li>Failure matrix for timeout, duplicate, stale, partition, exhausted-capacity, malformed-data, and operator-error paths.</li>
+        <li>SLIs, SLOs, error-budget policy, alertable queue age, and a production dashboard definition.</li>
+        <li>Rollout, dual-run, data repair, rollback, and decommission plan with measurable stop conditions.</li>
+      </ol>
+
+      <div class="callout">
+        <strong>Capstone standard</strong>
+        A reviewer should be able to identify the most consequential assumption, explain how the design fails when that assumption is false, and point to the test or telemetry signal that detects it before customers lose correctness, privacy, or availability.
+      </div>
+
+      <h3>Final Expert Exercise</h3>
+      <p>Choose any one case and submit a 10–15 page-equivalent architecture review packet, or a concise slide deck plus ADR set. Defend the design in a 30-minute review where a red-team reviewer injects load skew, dependency delay, duplicate delivery, regional loss, a schema migration, and an authorization flaw. Revise the design based on evidence rather than adding more infrastructure.</p>
+    </section>
+
+    <section class="lesson" id="sources">
+      <h2>Further reading</h2>
+      <ul class="reading-list">
+        <li><a href="https://sre.google/workbook/table-of-contents/" target="_blank" rel="noreferrer">Google SRE Workbook</a> — practical SLOs, alerting, incident response, and production readiness exercises.</li>
+        <li><a href="https://aws.amazon.com/architecture/well-architected/" target="_blank" rel="noreferrer">AWS Well-Architected Framework</a> — review questions across operational excellence, security, reliability, performance, cost, and sustainability.</li>
+        <li><a href="https://www.microsoft.com/en-us/securityengineering/sdl/threatmodeling" target="_blank" rel="noreferrer">Microsoft Threat Modeling</a> — structured methods for discovering and mitigating architectural threats.</li>
+        <li><a href="https://principlesofchaos.org/" target="_blank" rel="noreferrer">Principles of Chaos Engineering</a> — evidence-based experimentation against production failure assumptions.</li>
+      </ul>
+    </section>
+
     <div class="lesson-footer">
       <a class="lesson-link" href="architecture-12-togaf.html">← Previous: TOGAF</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Real-world architectures are forged through requirements, validated by data, and hardened by failure testing.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Real-world architectures are forged through requirements, validated by data, and hardened by failure testing.</footer>
   </main>
 </body>
 </html>

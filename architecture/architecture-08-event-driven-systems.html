@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="A comprehensive engineering guide to event-driven architecture: Event Storming, Kafka, Pulsar, RabbitMQ, Event Sourcing, Sagas, CDC, stream processing, and observability.">
   <title>08. Event-Driven Systems | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">08 / 13 · Intermediate</span>
+    <span class="path-progress">08 / 13 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-07-modular-monolith.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 08 · Intermediate · Asynchronous design</div>
+      <div class="eyebrow">Step 08 · Advanced · Correct and operable event systems</div>
       <h1>Event-driven architecture</h1>
       <p class="lede">Events allow producers to broadcast facts without real-time coordination with downstream consumers. This unlocks elastic scaling and temporal decoupling, while introducing eventual consistency, duplicate delivery, schema evolution, and distributed observability challenges.</p>
       <div class="hero-meta">
@@ -240,12 +240,37 @@ Rebuilding State:
       </ul>
     </section>
 
+    <section class="lesson" id="expert-events">
+      <h2>8. Expert Event Systems: Delivery Proof, Evolution, and Recovery</h2>
+      <p>Production event architecture starts with the delivery contract, not the broker choice. Declare ordering scope, duplication model, retention, latency objective, schema compatibility, replay semantics, and ownership for every stream. “At-least-once” is safe only when each consumer effect is idempotent within an explicitly defined window.</p>
+      <table>
+        <thead><tr><th>Risk</th><th>Design Control</th><th>Operational Proof</th></tr></thead>
+        <tbody>
+          <tr><td>Duplicate publication after ambiguous broker response</td><td>Stable event ID, outbox state reconciliation, idempotent producer</td><td>Restart relay after acknowledged and unacknowledged outcomes; count unique effects</td></tr>
+          <tr><td>Out-of-order state updates</td><td>Per-aggregate partitioning, sequence/version checks, or conflict resolution</td><td>Replay permutations; assert stale versions never overwrite current state</td></tr>
+          <tr><td>Poison event blocks throughput</td><td>Attempt limits, DLQ reason taxonomy, pause/quarantine controls</td><td>Inject malformed, unauthorized, and repeatedly failing events</td></tr>
+          <tr><td>Schema rollout breaks old consumers</td><td>Registry rules, consumer matrix, additive fields, explicit sunset</td><td>Deploy producer/consumer versions in every supported order</td></tr>
+          <tr><td>Replay creates external side effects twice</td><td>Replay-safe checkpoints and idempotency store; classify non-replayable effects</td><td>Replay into a shadow sink before production; verify side-effect ledger</td></tr>
+        </tbody>
+      </table>
+      <h3>Measure More Than Consumer Lag</h3>
+      <ul>
+        <li><strong>Event time lag:</strong> now minus event timestamp reveals upstream delay missed by offset lag.</li>
+        <li><strong>Oldest unprocessed age:</strong> protects against low-volume partitions silently falling behind.</li>
+        <li><strong>Retry and DLQ rate by reason:</strong> separates transient dependency issues from poison data.</li>
+        <li><strong>Duplicate suppression rate:</strong> validates idempotency assumptions under retries and failover.</li>
+        <li><strong>Replay throughput and completion estimate:</strong> makes recovery plans operationally credible.</li>
+      </ul>
+      <p>Partitioning is an ordering and scaling contract. Hot-partition mitigation must never break the aggregate sequence required for correctness; solve with finer business keys, sharding-aware state, or controlled parallelism rather than random salting when ordering matters.</p>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>8. Practical Exercises</h2>
+      <h2>9. Practical Exercises</h2>
       <ol>
         <li><strong>Event Storming Model:</strong> Conduct an event storming session on an automated hotel room reservation system. Model at least 6 domain events, 3 commands, 2 aggregates, and 1 compensating event.</li>
         <li><strong>Idempotent Consumer Implementation:</strong> Write pseudocode for an event consumer that receives <code>PaymentCompleted</code> events. Use an idempotency table with unique constraints to ensure that duplicate message delivery does not credit a customer balance twice.</li>
         <li><strong>Outbox vs. 2PC Comparison:</strong> Explain why a two-phase commit (2PC) between a PostgreSQL database and an Apache Kafka cluster is fragile in cloud deployments, and contrast it with a Transactional Outbox pattern backed by Debezium.</li>
+        <li><strong>Expert Recovery Drill:</strong> Define a plan for replaying 48 hours of Order events into a rebuilt projection. Cover sequence guarantees, rate limiting, downstream duplicate side effects, checkpointing, schema versions, observer dashboards, abort conditions, and reconciliation of the rebuilt state.</li>
       </ol>
     </section>
 
@@ -263,7 +288,7 @@ Rebuilding State:
       <a class="lesson-link" href="architecture-07-modular-monolith.html">← Previous: Modular monolith</a>
       <a class="lesson-link" href="architecture-09-grpc-protobuf.html">Next lesson: gRPC and Protobuf →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Design for network latency, duplicate delivery, and failure from Day 1.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Design for network latency, duplicate delivery, and failure from Day 1.</footer>
   </main>
 </body>
 </html>

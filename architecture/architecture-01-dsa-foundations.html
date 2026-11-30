@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="Comprehensive data structures, algorithms, memory models, and distributed structures for engineers learning system design and software architecture.">
   <title>01. Computer Science Foundations | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">01 / 13 · Beginner</span>
+    <span class="path-progress">01 / 13 · Intermediate</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="../index.html">All handbooks</a>
       <a href="architecture-02-enterprise-foundations.html">Next: Enterprise foundations →</a>
@@ -21,7 +21,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 01 · Beginner · Prerequisite for design work</div>
+      <div class="eyebrow">Step 01 · Intermediate · Quantitative foundations</div>
       <h1>Computer science foundations for architects</h1>
       <p class="lede">Architecture decisions become clearer when you can estimate the cost of the work a system performs. This lesson builds practical intuition for data structures, algorithms, memory, and the common problem-solving patterns behind production software.</p>
       <div class="hero-meta">
@@ -279,8 +279,31 @@ function minCoinsTab(coins, amount) {
       </ul>
     </section>
 
+    <section class="lesson" id="expert-analysis">
+      <h2>6. Expert Analysis: From Complexity to Production Evidence</h2>
+      <p>Big-O is only the first filter. Production selection also depends on constant factors, allocation behavior, contention, tail latency, failure recovery, and the cost of changing a choice. Treat asymptotic analysis as a hypothesis and validate it against representative data distributions and hardware.</p>
+      <table>
+        <thead><tr><th>Decision</th><th>Measure Before Choosing</th><th>Hidden Failure Mode</th><th>Expert Control</th></tr></thead>
+        <tbody>
+          <tr><td>Hash map vs. sorted tree</td><td>Key cardinality, collision rate, read/write ratio, p99 lookup, memory per entry</td><td>Adversarial collisions or GC/allocation pressure at high cardinality</td><td>Randomized hashing, bounded load factor, percentile benchmarks, memory profiling</td></tr>
+          <tr><td>B+ tree vs. LSM tree</td><td>Write amplification, read amplification, space amplification, compaction latency</td><td>Compaction debt or large page reads consume I/O capacity during peak traffic</td><td>Capacity-test under sustained writes; alert on compaction backlog and write stalls</td></tr>
+          <tr><td>Exact vs. probabilistic membership</td><td>False-positive budget, memory limit, verification cost, deletion requirements</td><td>An accepted false positive becomes an incorrect product decision downstream</td><td>Keep a definitive backing lookup; classify probabilistic results as optimization hints</td></tr>
+          <tr><td>Consensus-backed state</td><td>Quorum latency, leader-election frequency, partition behavior, repair time</td><td>Correctness is preserved but availability or latency violates the SLO</td><td>Inject partitions and process pauses; test linearizability and recovery, not only node loss</td></tr>
+        </tbody>
+      </table>
+      <h3>Benchmark Method That Survives Production</h3>
+      <ol>
+        <li>Capture the production distribution: key length, value size, skew, concurrency, locality, and hot-key frequency.</li>
+        <li>Warm caches before steady-state measurements, then test cold starts separately. Report both.</li>
+        <li>Run long enough to observe garbage collection, compaction, resizing, and allocator effects.</li>
+        <li>Report p50, p95, p99, p99.9, throughput, CPU instructions, memory high-water mark, and retry rate.</li>
+        <li>Repeat after a node failure or partition to verify that the recovery path meets the same design budget.</li>
+      </ol>
+      <div class="callout"><strong>Senior review question</strong>What measurable property would invalidate this algorithm choice, and can that signal be detected before it causes a user-visible incident?</div>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>6. Practical Exercises and Architecture Decisions</h2>
+      <h2>7. Practical Exercises and Architecture Decisions</h2>
       <ol>
         <li><strong>Membership vs. Scale:</strong> For a fraud service checking 500 million blacklisted IP addresses in &lt; 5 ms:
           <ul>
@@ -290,6 +313,7 @@ function minCoinsTab(coins, amount) {
         </li>
         <li><strong>Cache with TTL and LRU Eviction:</strong> Design a thread-safe in-memory cache supporting <code>get(key)</code>, <code>set(key, value, ttl)</code>, and maximum capacity eviction in <code>O(1)</code> time. Which two data structures must be combined? (Hint: Doubly linked list for recency + Hash map for fast lookup + Min-heap or bucket wheel for TTL expiration).</li>
         <li><strong>Distributed Task Scheduling:</strong> A system schedules 100,000 background jobs per minute with millisecond-exact execution times. Compare using a relational database table with <code>ORDER BY execution_time</code> vs. an in-memory Hierarchical Timing Wheel vs. a Redis Sorted Set.</li>
+        <li><strong>Expert Benchmark Design:</strong> Benchmark a B+ tree-backed database and an LSM-backed database at 100,000 writes/sec with a 95/5 write/read mix. Define the workload generator, warm-up period, p99 limit, disk-capacity guardrail, and stop condition. Explain how compaction debt could invalidate a seemingly successful 30-minute test.</li>
       </ol>
     </section>
 
@@ -308,7 +332,7 @@ function minCoinsTab(coins, amount) {
       <a class="lesson-link" href="../index.html">← Back to index</a>
       <a class="lesson-link" href="architecture-02-enterprise-foundations.html">Next lesson: Enterprise foundations →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Asymptotic analysis provides the baseline; real systems measure hardware, memory, and network limits.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Asymptotic analysis provides the baseline; real systems measure hardware, memory, and network limits.</footer>
   </main>
 </body>
 </html>

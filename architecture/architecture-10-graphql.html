@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="A comprehensive enterprise GraphQL guide: schema design, DataLoaders, N+1 prevention, Apollo Federation, subscriptions, query complexity, and security.">
   <title>10. Enterprise GraphQL | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">10 / 13 · Advanced</span>
+    <span class="path-progress">10 / 13 · Expert</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-09-grpc-protobuf.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 10 · Advanced · Client-shaped APIs</div>
+      <div class="eyebrow">Step 10 · Expert · Governed supergraphs and query cost</div>
       <h1>GraphQL for enterprise systems</h1>
       <p class="lede">GraphQL provides clients with a strongly typed schema, allowing frontends to query precisely the data they need in a single round-trip. However, enterprise adoption shifts architectural complexity to schema governance, resolver performance (N+1 queries), and depth/cost security controls.</p>
       <div class="hero-meta">
@@ -164,12 +164,37 @@ type Product @key(fields: "id") {
       </ul>
     </section>
 
+    <section class="lesson" id="expert-graphql">
+      <h2>5. Expert GraphQL: Supergraph Governance and Runtime Economics</h2>
+      <p>At federation scale, the schema is a shared product interface and the router is a critical control plane. Governance must preserve subgraph autonomy while controlling query fan-out, field authorization, schema drift, and the operational blast radius of a composition or routing change.</p>
+      <table>
+        <thead><tr><th>Dimension</th><th>Expert Requirement</th><th>Telemetry / Guardrail</th></tr></thead>
+        <tbody>
+          <tr><td>Schema evolution</td><td>Usage-aware deprecation, contract checks, non-breaking field ownership, migration deadline</td><td>Field usage by operation/client; reject removing a field still used above threshold</td></tr>
+          <tr><td>Resolver budget</td><td>Query cost plus resolver fan-out estimate; per-subgraph concurrency and timeout</td><td>Resolver latency, N+1 count, fan-out, truncation, and cancellation rate</td></tr>
+          <tr><td>Authorization</td><td>Object- and field-level policy in authoritative domains; identity propagated explicitly</td><td>Authorization denials by rule; tests for cross-tenant and hidden-field leakage</td></tr>
+          <tr><td>Caching</td><td>Cache keys include operation, normalized variables, identity scope, freshness, and invalidation domain</td><td>Hit rate by operation; stale age; sensitive-data cache audit</td></tr>
+          <tr><td>Federation change</td><td>Compose in CI, validate supergraph against canary router, support rollback</td><td>Composition failures, plan changes, router errors, and subgraph version skew</td></tr>
+        </tbody>
+      </table>
+      <h3>Query Plan Review</h3>
+      <ol>
+        <li>Estimate resolver and entity-representation fan-out before execution.</li>
+        <li>Reject or throttle queries that exceed a tenant or authenticated-user complexity budget.</li>
+        <li>Set a shorter internal subgraph budget than the client deadline so the router can cancel and respond.</li>
+        <li>Preserve trace linkage across router, subgraph, DataLoader, and data store spans.</li>
+        <li>Distinguish <code>@deprecated</code> client migration from backend capability retirement.</li>
+      </ol>
+      <div class="callout"><strong>Production caution</strong>Persisted queries are a useful allowlist and caching tool, but they do not replace authorization, query cost analysis, resolver limits, or safe schema ownership.</div>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>5. Practical Exercises</h2>
+      <h2>6. Practical Exercises</h2>
       <ol>
         <li><strong>Schema Design:</strong> Design a GraphQL schema for a project management tool (like Jira). Include <code>Project</code>, <code>Issue</code>, and <code>User</code>. Implement Relay cursor-based connection pagination on <code>Project.issues</code>.</li>
         <li><strong>DataLoader Implementation:</strong> Write a batching function for an <code>orderItemLoader</code> that takes a list of <code>orderId</code>s and returns all associated <code>OrderItem[]</code> arrays, properly mapped and indexed.</li>
         <li><strong>Query Cost Budgeting:</strong> Calculate the complexity score of a query fetching 50 users, their 20 latest orders, and each order's 5 line items. If your API gateway limit is 2,000 points, does this query pass?</li>
+        <li><strong>Federated Schema Incident Drill:</strong> A new <code>Product.price</code> owner changes currency semantics while another subgraph still uses the old resolver. Define composition checks, usage telemetry, dual-field migration, router canary metrics, rollback, and tenant-safe cache invalidation.</li>
       </ol>
     </section>
 
@@ -187,7 +212,7 @@ type Product @key(fields: "id") {
       <a class="lesson-link" href="architecture-09-grpc-protobuf.html">← Previous: gRPC and Protobuf</a>
       <a class="lesson-link" href="architecture-11-api-gateway.html">Next lesson: API gateways →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Empower clients with flexible queries; protect backends with strict query budgets.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Empower clients with flexible queries; protect backends with strict query budgets.</footer>
   </main>
 </body>
 </html>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="An advanced engineering guide to gRPC and Protocol Buffers: service definitions, HTTP/2 multiplexing, streaming modes, Buf tooling, load balancing, and performance tuning.">
   <title>09. gRPC and Protocol Buffers | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">09 / 13 · Advanced</span>
+    <span class="path-progress">09 / 13 · Expert</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-08-event-driven-systems.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 09 · Advanced · Service contracts</div>
+      <div class="eyebrow">Step 09 · Expert · Contracts, streams, and transport failure</div>
       <h1>gRPC and Protocol Buffers</h1>
       <p class="lede">gRPC delivers strongly typed, code-generated remote procedure calls over HTTP/2. Paired with Protocol Buffers for compact binary serialization, it provides high-performance, low-latency inter-service communication for microservice architectures.</p>
       <div class="hero-meta">
@@ -248,12 +248,37 @@ if (Context.current().isCancelled()) {
 }</code></pre>
     </section>
 
+    <section class="lesson" id="expert-grpc">
+      <h2>7. Expert gRPC Operations: Semantics, Backpressure, and Compatibility</h2>
+      <p>Binary efficiency does not remove distributed-systems complexity. Expert designs define canonical status mapping, retryable operations, deadline propagation, stream lifetimes, flow-control behavior, and browser/mobile compatibility before traffic reaches production.</p>
+      <table>
+        <thead><tr><th>Concern</th><th>Production Rule</th><th>Failure to Avoid</th></tr></thead>
+        <tbody>
+          <tr><td>Retries</td><td>Retry only idempotent methods and bounded gRPC status codes with per-attempt and overall budgets</td><td>Retries multiply traffic across the dependency chain or submit a write twice</td></tr>
+          <tr><td>Deadlines</td><td>Propagate one remaining end-to-end budget and reserve time for cancellation cleanup</td><td>Every hop receives a fresh timeout, so total latency is unbounded</td></tr>
+          <tr><td>Streaming</td><td>Apply message limits, keepalive policy, flow control, resume token, and bounded buffering</td><td>A slow client blocks workers or accumulates unbounded messages</td></tr>
+          <tr><td>Status mapping</td><td>Return one documented status per domain outcome and preserve root-cause details in telemetry</td><td>Clients receive <code>UNKNOWN</code> or retry non-transient business errors</td></tr>
+          <tr><td>Schema rollout</td><td>Lint, compatibility diff, multi-version consumer test, and staged deprecation</td><td>Binary field compatibility hides a breaking semantic or enum-handling change</td></tr>
+        </tbody>
+      </table>
+      <h3>Streaming Backpressure Checklist</h3>
+      <ul>
+        <li>Set maximum in-flight messages, bytes, and stream duration for every direction.</li>
+        <li>Stop upstream production when the consumer is slow; do not accumulate in application memory.</li>
+        <li>Use <code>CANCELLED</code> and <code>DEADLINE_EXCEEDED</code> to terminate work and release resources.</li>
+        <li>For reconnectable streams, issue sequence cursors and verify that replay is idempotent.</li>
+        <li>Expose active streams, send/receive throughput, dropped messages, resets, and flow-control delay.</li>
+      </ul>
+      <p>Measure load against realistic persistent channels. Because one HTTP/2 connection carries many streams, connection count alone reveals little about per-service fairness or backend utilization.</p>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>7. Practical Exercises</h2>
+      <h2>8. Practical Exercises</h2>
       <ol>
         <li><strong>Protobuf Schema Design:</strong> Write a production-ready <code>.proto</code> contract for a ride-hailing dispatch service. Define a unary <code>RequestRide</code> RPC and a server-streaming <code>StreamDriverLocations</code> RPC. Use enums with explicit 0-value defaults and field timestamps.</li>
         <li><strong>Backward Compatibility Validation:</strong> Given a proto message with fields 1, 2, and 3: Can you safely rename field 2 from <code>user_name</code> to <code>full_name</code>? Can you change field 3 from <code>int32</code> to <code>int64</code>? Justify your answers using binary wire encoding rules.</li>
         <li><strong>Envoy gRPC Configuration:</strong> Sketch the Envoy proxy configuration needed to accept gRPC-Web from a browser client and forward it to a backend gRPC service on port 50051.</li>
+        <li><strong>Streaming Failure Specification:</strong> Design a bidirectional logistics-tracking stream with cancellation, reconnect cursors, max in-flight messages, authorization, per-message cost limits, status mapping, tracing, and a replay-safe consumer. Define the test used to prove backpressure.</li>
       </ol>
     </section>
 
@@ -271,7 +296,7 @@ if (Context.current().isCancelled()) {
       <a class="lesson-link" href="architecture-08-event-driven-systems.html">← Previous: Event-driven systems</a>
       <a class="lesson-link" href="architecture-10-graphql.html">Next lesson: GraphQL →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Strongly typed contracts prevent cross-service breakage.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Strongly typed contracts prevent cross-service breakage.</footer>
   </main>
 </body>
 </html>

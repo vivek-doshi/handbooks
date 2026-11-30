@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Intermediate: container networking, Kubernetes network model, Services, DNS, CNI, Ingress vs Gateway API, NetworkPolicy, service mesh, and troubleshooting.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Advanced container networking: Kubernetes/CNI model, DNS, Services, Gateway API, NetworkPolicy, zero trust, flow contracts, conformance, SLOs, and multi-cluster failure.">
   <title>06. Networking for Docker and Kubernetes | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">06 / 14 · Intermediate</span>
+    <span class="path-progress">06 / 14 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-05-kubernetes-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-07-local-kubernetes-cli-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 06 · Intermediate · From IP and DNS basics to CNI, ingress, Gateway API, policy, and service mesh</div>
+      <div class="eyebrow">Step 06 · Advanced · Network behavior, policy, and failure containment</div>
       <h1>Networking for Docker and Kubernetes</h1>
       <p class="lede">Most production incidents in containerized systems are network problems in disguise. This step builds the model from IP, DNS, and ports up through Docker networks, the Kubernetes network model, traffic entry, and zero-trust policy.</p>
       <div class="hero-meta"><span class="badge">IP and DNS</span><span class="badge">Docker networks</span><span class="badge">CNI</span><span class="badge">Gateway API</span><span class="badge">NetworkPolicy</span><span class="badge">Service mesh</span></div>
@@ -74,15 +74,51 @@
 <p>Tools: <code>kubectl port-forward</code>, a <code>netshoot</code> debug pod, <code>kubectl get endpointslices</code>, <code>hubble observe</code> (Cilium), and packet capture on the node as a last resort.</p>
 <div class="exercise"><strong>Practice</strong>Apply a default-deny policy to a namespace, confirm the app breaks, then add the minimal allow rules (frontend to backend, backend to DNS and database) and verify each with a debug pod.</div>
     </section>
+    <section class="lesson" id="expert-networking">
+      <h2>7. Advanced Network Design: SLOs, Egress, and Multi-Cluster Failure</h2>
+      <p>Network diagrams are incomplete without capacity, MTU, conntrack, DNS, egress identity, TLS termination, policy distribution, and regional failover. Diagnose from a measured request path rather than assuming the network layer is “up.”</p>
+      <table><thead><tr><th>Symptom</th><th>Measurements</th><th>Likely Layer / Control</th></tr></thead><tbody>
+        <tr><td>Intermittent connection failure</td><td>Conntrack utilization, retransmits, port exhaustion, NAT gateway limits</td><td>SNAT/NAT, connection pool, connection lifetime, or endpoint churn</td></tr>
+        <tr><td>Latency only at p99</td><td>Proxy queues, DNS tail latency, packet loss, TLS handshake</td><td>Overloaded dataplane, cold connection, noisy path, or head-of-line blocking</td></tr>
+        <tr><td>Policy appears inconsistent</td><td>Policy generation, controller convergence, CNI mode, endpoint identity</td><td>Propagation delay, selector drift, or unenforced node path</td></tr>
+        <tr><td>Regional routing oscillates</td><td>Health-check dependency depth, route convergence, session state</td><td>Flapping traffic policy or a health signal that excludes the data path</td></tr>
+      </tbody></table>
+      <h3>Network Production Readiness</h3>
+      <ul><li>Define service connection budgets, DNS SLOs, request/timeout limits, and connection caps.</li><li>Use egress allowlists, private endpoints, and auditable workload identity.</li><li>Test MTU/fragmentation, IPv4/IPv6 expectations, external DNS, proxy upgrades, and certificate rotation.</li><li>For multi-cluster traffic, define discovery, failover, stale endpoint, session, and residency behavior.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Design ingress, service, DNS, egress, and failover for a three-cluster regulated workload. Include policy convergence, connection budgets, certificate rotation, DDoS limits, latency SLOs, zone loss, and a packet-loss/partition drill.</div>
+    </section>
+    <section class="lesson" id="standards-networking">
+      <h2>8. Container Networking Standards and the Flow Contract</h2>
+      <p>Specifications describe interoperability; they do not prove that a chosen CNI, gateway, proxy, or policy implementation meets your SLO. Test the exact provider and version.</p>
+      <table><thead><tr><th>Reference</th><th>Network property</th><th>Production test</th></tr></thead><tbody>
+        <tr><td>Kubernetes Network Model</td><td>Pod IP reachability, no pod-NAT assumption, host/pod communication</td><td>Cross-node, cross-zone, hostNetwork, and dual-stack matrix</td></tr>
+        <tr><td>Gateway API conformance</td><td>Portable Gateway, route, TLS, and listener semantics by implementation</td><td>Run supported conformance tests and document unsupported features</td></tr>
+        <tr><td>NetworkPolicy specification</td><td>Selected-pod ingress/egress policy</td><td>Positive/negative flows including DNS, UDP, ports, namespace/pod selectors</td></tr>
+        <tr><td>CNI specification</td><td>Plugin invocation, ADD/DEL/CHECK, runtime/network configuration</td><td>Pod churn, failed creation/teardown, IP reclamation, and upgrade</td></tr>
+        <tr><td>NIST Zero Trust Architecture (SP 800-207)</td><td>Identity- and policy-based access rather than network location alone</td><td>Verify service/workload identity through gateway and sidecar/boundary</td></tr>
+      </tbody></table>
+      <h3>A complete flow specification</h3>
+      <pre><code>source workload identity and namespace
+destination service name, port, protocol
+path: DNS -> gateway/service -> endpoint -> dependency
+network and application authorization
+timeout, retry, connection pooling, load-balancing behavior
+MTU/TLS/certificate and expected SLO
+observability spans plus synthetic test
+failure owner and safe degraded mode</code></pre>
+      <p>If the team cannot state this for a critical flow, a NetworkPolicy diff or service-mesh rollout is not yet production-ready.</p>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://github.com/kubernetes/community/blob/master/contributors/design-proposals/network/networking.md" target="_blank" rel="noreferrer">Kubernetes network model</a> — core connectivity requirements.</li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/207/final" target="_blank" rel="noreferrer">NIST Zero Trust Architecture</a> — identity and policy principles.</li>
 <li><a href="https://kubernetes.io/docs/concepts/services-networking/" target="_blank" rel="noreferrer">Kubernetes services and networking</a> — model, Services, DNS, policy.</li>
 <li><a href="https://gateway-api.sigs.k8s.io/" target="_blank" rel="noreferrer">Gateway API</a> — specification and implementations.</li>
 <li><a href="https://docs.cilium.io/" target="_blank" rel="noreferrer">Cilium docs</a> — eBPF networking, policy, Hubble.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-05-kubernetes-handbook.html">← Previous: Kubernetes Core</a><a class="lesson-link" href="devops-07-local-kubernetes-cli-handbook.html">Next lesson: Local Kubernetes and CLI →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

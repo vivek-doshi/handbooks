@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="A comprehensive high-level design guide: capacity estimation, SLOs, diagrams, STRIDE threat modeling, multi-region DR, traffic management, and worked commerce HLD.">
   <title>05. High-Level Design | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">05 / 13 · Intermediate</span>
+    <span class="path-progress">05 / 13 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-04-pattern-decisions.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 05 · Intermediate · System-level design</div>
+      <div class="eyebrow">Step 05 · Advanced · System-level design and assurance</div>
       <h1>High-level design: turn requirements into a system</h1>
       <p class="lede">A high-level design (HLD) defines the system boundary, major subsystems, data movement, external integrations, operational behavior, and threat mitigations. It creates an actionable, reviewable contract across engineering, security, and product teams.</p>
       <div class="hero-meta">
@@ -279,12 +279,30 @@
       </ul>
     </section>
 
+    <section class="lesson" id="expert-assurance">
+      <h2>10. Expert Assurance: Failure Matrices, Capacity Guards, and Rollback</h2>
+      <p>An advanced HLD is inseparable from its failure model. For every dependency and state transition, specify what is permitted to happen, how partial success is detected, how the system recovers, and what customer experience remains available.</p>
+      <table>
+        <thead><tr><th>Boundary</th><th>Failure Injection</th><th>Expected System Behavior</th><th>Release Evidence</th></tr></thead>
+        <tbody>
+          <tr><td>Third-party API</td><td>15 s latency, 429, 500, malformed response</td><td>Deadline cancellation, bounded retries, fallback, no unbounded queue growth</td><td>Fault test, timeout budget, dependency SLO</td></tr>
+          <tr><td>Data replication</td><td>Primary partition and stale secondary promotion</td><td>Writes fence, recovery point measured, conflict rule explicit</td><td>Failover drill with observed RPO/RTO</td></tr>
+          <tr><td>Message consumer</td><td>Duplicate, reorder, poison event, unknown schema</td><td>Idempotent effect, DLQ quarantine, controlled replay</td><td>Contract tests and replay drill</td></tr>
+          <tr><td>Autoscaling</td><td>Step load, regional instance shortage, warm-up delay</td><td>Admission control protects critical paths; queue age alarm fires</td><td>Load test above forecast peak and capacity report</td></tr>
+        </tbody>
+      </table>
+      <h3>Capacity with Safety Margins</h3>
+      <p>Do not size only to forecast average: convert business volume into peak arrival rate, compute resource demand per request, add measured protocol and serialization overhead, model burst duration, and reserve headroom for failover and rebalancing. If a zone is lost, the surviving capacity must still carry the traffic offered to it or explicitly shed non-critical work.</p>
+      <div class="example"><strong>HLD readiness gate</strong><p>The design may ship when load, dependency, security, failover, rollback, observability, data correction, and cost scenarios have named owners and executable evidence. A diagram alone is not evidence.</p></div>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>10. Practical Exercises</h2>
+      <h2>11. Practical Exercises</h2>
       <ol>
         <li><strong>Capacity Sizing:</strong> Design a photo-sharing platform (like Instagram) with 50 million Daily Active Users (DAU). Each user views 20 photos/day and uploads 1 photo/day (average image size = 2 MB). Calculate the daily ingestion storage, total 3-year storage, write QPS, read QPS, and required CDN bandwidth.</li>
         <li><strong>Disaster Recovery Strategy:</strong> For a critical financial trading platform, evaluate whether a Pilot Light or Active-Active Multi-Region strategy is appropriate given an RPO requirement of &lt; 100 milliseconds. Justify the infrastructure cost implications.</li>
         <li><strong>Threat Modeling:</strong> Conduct a STRIDE threat model on a public IoT vehicle telemetry ingestion API. Identify 3 critical vulnerabilities and their architectural mitigations.</li>
+        <li><strong>Production Assurance Review:</strong> Extend the photo-sharing HLD with a capacity model at 2x peak, loss-of-zone failover, hot-key protection, abuse controls, recovery sequence, and canary stop metrics. Produce an end-to-end request budget for p99 and explain the remaining risk.</li>
       </ol>
     </section>
 
@@ -303,7 +321,7 @@
       <a class="lesson-link" href="architecture-04-pattern-decisions.html">← Previous: Pattern decisions</a>
       <a class="lesson-link" href="architecture-06-low-level-design.html">Next lesson: Low-level design →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · A great design makes tradeoffs explicit and verifiable.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · A great design makes tradeoffs explicit and verifiable.</footer>
   </main>
 </body>
 </html>

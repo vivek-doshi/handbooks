@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30"><meta name="description" content="Detailed Oracle Database handbook covering architecture, SGA/PGA, redo and undo, data files, PL/SQL, optimizer, indexes, partitioning, RAC, Data Guard, multitenant, security, backup and recovery, AWR, and migrations."><title>Oracle Database: Architecture and PL/SQL | Database Learning Path</title><link rel="stylesheet" href="learning-path.css"></head>
+<body><a class="skip-link" href="#main">Skip to lesson</a><header class="course-header"><a class="brand" href="../index.html"><span>Database Path</span> / Handbooks</a><span class="path-progress">Platform · Oracle Database</span><nav class="course-nav"><a href="mssql-handbook.html">← SQL Server</a><a href="../index.html">All handbooks</a></nav></header>
+<main class="course" id="main">
+  <section class="hero"><div class="eyebrow">Platform guide · Oracle Database · Intermediate to Advanced</div><h1>Oracle Database architecture, PL/SQL, and operations</h1><p class="lede">Oracle implements the relational model through a mature multitenant instance architecture with SGA/PGA, redo, undo, blocks, sophisticated optimizer controls, PL/SQL, RAC, Data Guard, partitioning, and recovery tooling. Portability is achieved by understanding concepts first and Oracle semantics second.</p><div class="hero-meta"><span class="badge">Instance and CDB/PDB</span><span class="badge">PL/SQL</span><span class="badge">Optimizer</span><span class="badge">Partitioning</span><span class="badge">RAC</span><span class="badge">Data Guard/RMAN</span></div></section>
+
+  <section class="lesson" id="architecture"><h2>1. Database, instance, memory, and processes</h2><p>An Oracle database is its physical and logical storage; an instance is shared memory and background processes that mount/open the database. A multitenant container database (CDB) can contain pluggable databases (PDBs) with isolation and operational efficiencies.</p><table><thead><tr><th>Component</th><th>Purpose</th><th>Operational concern</th></tr></thead><tbody>
+    <tr><td>SGA</td><td>Shared buffer cache, shared pool, redo buffers, large/result caches</td><td>Parsing, plan/cache reuse, memory pressure, I/O, latches</td></tr>
+    <tr><td>PGA</td><td>Per-server-process/session sort, hash, private SQL memory</td><td>Multiplexed sessions, parallel sort/hash, connection and memory sizing</td></tr>
+    <tr><td>Redo log</td><td>Sequential change record for recovery</td><td>Commit/throughput, log switches, archive, Data Guard transport</td></tr>
+    <tr><td>Undo</td><td>Rollback and read-consistent old images, Flashback history</td><td>Long queries, transactions, undo retention/space, snapshot errors</td></tr>
+    <tr><td>Tablespace/data file</td><td>Logical storage containers and physical files</td><td>Growth, placement, IOPS, backup, encryption, quotas</td></tr>
+  </tbody></table><p>RAC allows multiple instances on different servers to access one shared database, coordinating cache and locks through interconnect. RAC provides instance/node HA and scaling options; it does not replace backups, DR, application retry, or corruption protection.</p></section>
+
+  <section class="lesson" id="objects"><h2>2. Schema, user, tablespace, and naming semantics</h2><p>In Oracle, a user and schema are closely associated: creating a user typically creates the schema namespace. Objects are resolved through the current schema and privileges/synonyms. The application should use narrowly privileged runtime schemas and separate object-owner/DDL roles.</p><table><thead><tr><th>Concept</th><th>Oracle behavior</th><th>Design guidance</th></tr></thead><tbody><tr><td>Identifier case</td><td>Unquoted identifiers normalize to uppercase; quoted identifiers preserve exact case</td><td>Avoid quoted mixed-case identifiers in application schemas</td></tr><tr><td>Empty string / NULL</td><td>Empty string and NULL are treated equivalently in many Oracle SQL contexts</td><td>Do not use empty-string distinction for business state without explicit sentinel</td></tr><tr><td>Sequence</td><td>Independent sequence object, usually concurrent and potentially non-durable/gapped</td><td>Never infer absence or business order from missing sequence values</td></tr><tr><td>Synonym</td><td>Alias object for another database object, public/private</td><td>Use for controlled interface/stability, not to hide unresolved ownership</td></tr><tr><td>Database link</td><td>Connection to another Oracle database for distributed query</td><td>Assess security, network, consistency, latency, monitoring, and two-phase transaction cost</td></tr></tbody></table></section>
+
+  <section class="lesson" id="sql-plsql"><h2>3. Oracle SQL and PL/SQL</h2><h3>Oracle-specific SQL</h3><pre><code>-- Standard-oriented pagination
+SELECT order_id, created_at, total
+FROM sales.orders
+ORDER BY created_at DESC, order_id DESC
+OFFSET :offset ROWS FETCH NEXT 50 ROWS ONLY;
+
+-- Oracle RETURNING
+UPDATE sales.orders
+SET status = 'paid'
+WHERE order_id = :id
+  AND status = 'pending'
+RETURNING version, updated_at INTO :version, :updated_at;</code></pre><h3>PL/SQL boundaries</h3><p>PL/SQL supports procedures, functions, packages, records, collections, exceptions, autonomous context where justified, and tight database integration. Keep business data logic and multi-statement atomic work near the data when it materially improves invariants or data movement, but avoid hidden network calls, excessive row-by-row loops, and unobservable code paths.</p><pre><code>CREATE OR REPLACE PACKAGE body billing_pkg IS
+  PROCEDURE reserve_payment(p_id IN NUMBER, p_amount IN NUMBER) IS
+    v_rows PLS_INTEGER;
+  BEGIN
+    UPDATE accounts
+       SET available = available - p_amount
+     WHERE account_id = p_id
+       AND available &gt;= p_amount;
+
+    v_rows := SQL%ROWCOUNT;
+    IF v_rows = 0 THEN
+      RAISE_APPLICATION_ERROR(-20001, 'Insufficient funds');
+    END IF;
+  END;
+END;</code></pre><p>Bulk operations, <code>FORALL</code>, pipelined/table functions, and set SQL reduce context switches. Exceptions must preserve rollback and diagnostic information; <code>WHEN OTHERS</code> without rethrow/logging is a correctness failure.</p></section>
+
+  <section class="lesson" id="transactions"><h2>4. Read consistency, undo, redo, and locking</h2><p>Oracle default read-consistent queries use undo to present a consistent image as of statement start. A transaction can see its own changes. If undo required by a long-running statement is unavailable, the query may fail with a snapshot-too-old condition in relevant scenarios.</p><table><thead><tr><th>Concept</th><th>Oracle behavior</th><th>Practice</th></tr></thead><tbody>
+    <tr><td>Read consistency</td><td>Readers normally do not block writers</td><td>Size/retain undo for long statements and flashback; avoid unbounded transaction time</td></tr>
+    <tr><td>Row lock</td><td>Acquired on DML; row wait ordering can create blocks</td><td>Lock in deterministic order and keep units of work short</td></tr>
+    <tr><td>Isolation</td><td>READ COMMITTED default; SERIALIZABLE/read-only options available</td><td>Use serializable for proven write-skew requirements and handle retry/abort</td></tr>
+    <tr><td>Deadlock</td><td>Oracle detects and aborts one statement/transaction path</td><td>Review alert/trace graph, lock order, and application retry</td></tr>
+    <tr><td>Commit latency</td><td>Commit durability tied to redo/LGWR and Data Guard/protection mode</td><td>Measure log file/storage/network; do not disable durability casually</td></tr>
+  </tbody></table><pre><code>Atomic lock/update choice:
+  Optimistic conditional update with version column
+  SELECT ... FOR UPDATE with bounded transaction
+  Explicit retry after serialization/deadlock
+
+Never:
+  hold a row lock while waiting on an HTTP call or operator</code></pre></section>
+
+  <section class="lesson" id="indexes"><h2>5. Indexes and optimizer access paths</h2><table><thead><tr><th>Index/access structure</th><th>Use</th><th>Oracle-specific consideration</th></tr></thead><tbody><tr><td>B-tree</td><td>Equality, range, order, joins</td><td>Clustering factor, key compression, null behavior, index-organized tables</td></tr><tr><td>Bitmap</td><td>Low-cardinality decision support and Star transformations</td><td>Often poor for high-concurrency OLTP DML; careful workload fit</td></tr><tr><td>Function-based</td><td>Search on expressions normalized by function/case</td><td>Determinism, query text expression, statistics, and hidden columns</td></tr><tr><td>Partitioned/local/global</td><td>Large-table pruning and lifecycle</td><td>Uniqueness and maintenance semantics differ by local/global index</td></tr><tr><td>Index-organized table</td><td>Table data stored in primary-key structure</td><td>Good for PK-dominant access; secondary overflow/access cost</td></tr><tr><td>In-memory column store</td><td>Mixed workload analytics scan/aggregate acceleration</td><td>Memory allocation, population, compression, eligible expressions</td></tr></tbody></table>
+  <p>The cost-based optimizer uses table/column/system statistics, histograms, extended statistics, constraints, cardinality feedback, adaptive plans, and execution/store history depending on version/features. Gather only after data changes materially; stale, sampled, or histograms on unstable keys can produce regressions.</p><h3>Execution evidence</h3><ul><li>Use actual runtime reports and plan via the database's plan APIs/AWR/SQL Monitor.</li><li>Compare estimated rows, actual starts/rows, buffers, temp, waits, and adaptive decisions.</li><li>Review bind-variable values and adaptive cursor sharing for skewed access.</li><li>Use hints, SQL Plan Baselines, patches, and profiles as controlled temporary or exceptional measures with ownership and retest.</li></ul></section>
+
+  <section class="lesson" id="partitioning"><h2>6. Partitioning, compression, and lifecycle</h2><p>Oracle partitioning supports range, list, hash, interval, reference, and composite strategies subject to edition/licensing. It is a core tool for data lifecycle, partition pruning, parallel operations, and very large databases.</p><pre><code>CREATE TABLE events (
+  event_id NUMBER,
+  tenant_id NUMBER,
+  occurred_at TIMESTAMP WITH TIME ZONE,
+  payload CLOB
+)
+PARTITION BY RANGE (occurred_at)
+INTERVAL (NUM '1' MONTH) (
+  PARTITION events_p0 VALUES LESS THAN
+    (TIMESTAMP '2026-01-01 00:00:00 UTC')
+);</code></pre><p>Partitioning is not free: local/global index maintenance, uniqueness, interval partition creation, parallel statistics, retention exchange, archive access, and backup/recovery become operational design. “Drop an old partition” must preserve referenced rows, indexes, legal holds, and read/reporting requirements.</p></section>
+
+  <section class="lesson" id="rac"><h2>7. RAC, Data Guard, and high availability</h2><table><thead><tr><th>Technology</th><th>Protects</th><th>Does not automatically solve</th></tr></thead><tbody>
+    <tr><td>Oracle RAC</td><td>Instance/node failure on shared database and cluster services</td><td>Site/storage corruption, application retry, cross-database DR, all performance contention</td></tr>
+    <tr><td>Data Guard</td><td>Physical/logical standby, data protection, role transition, disaster recovery</td><td>Same-write corruption, incorrect business changes, missing app/DNS credentials</td></tr>
+    <tr><td>Fast-Start Failover / observers</td><td>Automated Data Guard role failover under policy</td><td>Client reconnection behavior, split-brain fencing outside configured topology, data-independent recovery</td></tr>
+    <tr><td>Goldengate / logical replication</td><td>Online migration, heterogeneous/selected data, active architectures</td><td>Implicit application consistency, conflict uniqueness, network and ordering</td></tr>
+  </tbody></table><p>RAC cache fusion and global enqueue coordination mean inter-instance block transfer and interconnect latency matter. Poorly partitionable hot rows and cross-node session churn can perform worse than a single optimized instance. Test service placement, connection pool, affinity, node loss, and reconnect.</p></section>
+
+  <section class="lesson" id="multitenant"><h2>8. Multitenant CDB/PDB operation</h2><p>CDBs share common instance resources and a root container, while PDBs provide namespace, file, user, service, and lifecycle separation. PDB unplug/plug, clone/snapshot features, and resource management can accelerate consolidation and migration.</p><ul><li>Decide common users/roles/objects versus local PDB ownership.</li><li>Apply Database Resource Manager/instance resource controls to prevent one PDB consuming the fleet.</li><li>Back up and restore CDB, PDB, and application state consistently.</li><li>Audit PDB creation/clone, common privilege use, cross-container access, and service routing.</li><li>Test PDB placement/move without assuming RAC/remote/storage behavior is identical.</li></ul></section>
+
+  <section class="lesson" id="security"><h2>9. Oracle security and compliance</h2><table><thead><tr><th>Control</th><th>Purpose</th><th>Implementation caution</th></tr></thead><tbody>
+    <tr><td>Profiles/password/identity</td><td>Authentication lifecycle and resource limit</td><td>External/central identity, wallet, privileged account and expiry model</td></tr>
+    <tr><td>Roles and system/object privileges</td><td>Least-privilege access</td><td>Avoid granting powerful <code>DBA</code> roles to applications; roles and definer/invoker PL/SQL differ</td></tr>
+    <tr><td>Virtual Private Database / RAS</td><td>Row-level security policy</td><td>Policy correctness, performance, admin bypass, and context identity</td></tr>
+    <tr><td>Database Vault</td><td>Separation of duties and realm protection</td><td>Plan emergency operation and owner workflows before enforcement</td></tr>
+    <tr><td>TDE/Advanced Encryption</td><td>At-rest and transport protection</td><td>Wallet/keystore, key rotation, backup, DR, and HSM lifecycle</td></tr>
+    <tr><td>Unified audit</td><td>Central audit policy and trail</td><td>Retention, queue/storage, PII, export, tamper evidence, and audit owner</td></tr>
+  </tbody></table><p>Listener, wallet, database link, scheduler, Java/external procedure, directory, Data Pump, and privileged package access are security surfaces. Patch/edition and feature licensing must be part of the architecture, not discovered during procurement.</p></section>
+
+  <section class="lesson" id="recovery"><h2>10. RMAN, backup, and recovery</h2><p>Oracle Recovery Manager (RMAN) manages backups, archived redo, control/spfile files, incremental levels, block corruption, duplicate/cloning, and recovery catalogs. A backup design should distinguish failure recovery from cloning and long-term audit retention.</p><ol><li>Define full/incremental/archive policy, retention, encryption, and off-host/off-region copy.</li><li>Protect archive logs required for RPO and Data Guard/CDC consumers.</li><li>Run RMAN validation and crosscheck; checksum/validate backup health and catalog metadata.</li><li>Practice restore to a clean host/PDB/service with wallet, network, parameter, listener, and application dependencies.</li><li>Exercise point-in-time/complete recovery and identify application-visible irreversible point.</li><li>Re-establish Data Guard, PDB, password/identity, monitoring, audit, and backup chain after failback.</li></ol><div class="callout"><strong>Data corruption is not node failure</strong>RAC and synchronous transport can replicate a wrong or corrupt write. Flashback, validation, backup/PITR, and application reconciliation address different windows and defects.</div></section>
+
+  <section class="lesson" id="operations"><h2>11. AWR, ASH, diagnostics, and operational readiness</h2><ul><li><strong>AWR:</strong> interval performance history for workload, waits, SQL, I/O, memory, and instance health; size/report under valid retention/licensing.</li><li><strong>ASH:</strong> sampled active-session history to correlate wait, SQL, session, blocker, object, plan operation, and container.</li><li><strong>SQL Monitor:</strong> detailed runtime execution for long/parallel/high-impact SQL.</li><li><strong>ADDM and advisors:</strong> recommendations are hypotheses; validate workload and side effects.</li><li><strong>Alert/trace files and diagnostics dest:</strong> space, retention, permissions, automatic collection, incident replay.</li><li><strong>Stats jobs, auto tasks, jobs/scheduler:</strong> maintenance windows and interactions with partitions, RAC, PDB, and batch load.</li></ul><h3>Migration into or from Oracle</h3><p>Inventory PL/SQL, packages, sequences, triggers, materialized views, database links, AQ/advanced queuing, partitioning, scheduler jobs, contexts, RLS, analytical SQL, LOB/XML/JSON, character semantics, and licensing. Convert stored logic semantically, not line-for-line, and test empty string/NULL, date/interval/timezone, numeric precision, collation, concurrency, and transaction/error behavior.</p></section>
+
+  <section class="lesson" id="capstone"><h2>12. Oracle platform capstone</h2><div class="exercise"><strong>Expert exercise</strong>Design Oracle for a multi-tenant finance platform with one CDB, RAC primary, Data Guard DR, strict row isolation, 2 TB/year event partitions, PL/SQL billing, and a zero-loss commit requirement. Provide SGA/PGA sizing method, undo/redo plan, services/connection behavior, partition/index/statistics model, VPD/Vault/audit, PDB resource controls, RMAN restore, failover/failback, AWR/ASH SLOs, and a node/site-loss table-top plus practical drill.</div></section>
+
+  <section class="lesson" id="sources"><h2>Further reading</h2><ul><li><a href="https://docs.oracle.com/en/database/oracle/oracle-database/" target="_blank" rel="noreferrer">Oracle Database documentation</a></li><li><a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/" target="_blank" rel="noreferrer">Oracle Database concepts</a></li><li><a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/rcmrf/" target="_blank" rel="noreferrer">Oracle RMAN documentation</a></li><li><a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/sbydb/" target="_blank" rel="noreferrer">Oracle Data Guard concepts and administration</a></li><li><a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/" target="_blank" rel="noreferrer">PL/SQL Language Reference</a></li></ul></section>
+  <div class="lesson-footer"><a class="lesson-link" href="mssql-handbook.html">← SQL Server</a><a class="lesson-link" href="../index.html">Catalog →</a></div><footer class="site-footer">Database learning path · Oracle Database · Updated 2026-11-30</footer>
+</main></body></html>

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Beginner refresher: container concepts, Dockerfile principles, image hardening, Compose, and Docker vs Podman.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Intermediate containers: Dockerfile design, image hardening, Compose, reproducible builds, provenance, runtime isolation, and graceful shutdown.">
   <title>03. Containers with Docker | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">03 / 14 · Beginner</span>
+    <span class="path-progress">03 / 14 · Intermediate</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-02-git-collaboration-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-04-dev-containers-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 03 · Beginner · Images, containers, Dockerfiles, and what production-grade means</div>
+      <div class="eyebrow">Step 03 · Intermediate · Reproducible, minimal, verifiable container artifacts</div>
       <h1>Containers with Docker</h1>
       <p class="lede">Containers package an application with its dependencies so it runs the same on a laptop, in CI, and in production. This refresher covers the model, the habits of good images, and where to see full Dockerfiles.</p>
       <div class="hero-meta"><span class="badge">Images</span><span class="badge">Dockerfile</span><span class="badge">Multi-stage</span><span class="badge">Compose</span><span class="badge">Podman</span></div>
@@ -68,15 +68,59 @@ docker exec -it &lt;container&gt; sh</code></pre>
 <p><strong>Podman</strong> is a daemonless, rootless-by-default OCI-compatible alternative with a near-identical CLI; both build and run the same images.</p>
 <div class="exercise"><strong>Practice</strong>Containerize a small app with a multi-stage Dockerfile, compare image size before and after, and scan it with <code>docker scout</code> or Trivy.</div>
     </section>
+    <section class="lesson" id="expert-containers">
+      <h2>5. Expert Container Builds: Reproducibility, Provenance, and Runtime Safety</h2>
+      <p>A production image is a controlled artifact, not an environment snapshot. Pin its base by digest, constrain build inputs, minimize inherited capabilities, preserve provenance, and verify both build-time and run-time behavior.</p>
+      <table><thead><tr><th>Attribute</th><th>Engineering Requirement</th><th>Failure to Detect</th></tr></thead><tbody>
+        <tr><td>Reproducibility</td><td>Lock dependency resolution, normalize timestamps where feasible, capture builder and source revision</td><td>Same tag or source produces materially different contents across runs</td></tr>
+        <tr><td>Supply-chain trust</td><td>Build in an isolated job, publish digest, SBOM, provenance, and signature</td><td>Registry accepts an artifact from an untrusted or compromised builder</td></tr>
+        <tr><td>Runtime isolation</td><td>Non-root UID, read-only root filesystem, dropped capabilities, seccomp, bounded resources</td><td>Container escape, credential access, or host resource exhaustion</td></tr>
+        <tr><td>Health and shutdown</td><td>Correct PID 1 signal handling, graceful drain budget, and bounded termination</td><td>Requests fail or data corrupts during every rollout</td></tr>
+      </tbody></table>
+      <pre><code>Artifact acceptance:
+  digest and source commit are immutable
+  critical vulnerabilities meet policy
+  SBOM and provenance verify for the expected builder identity
+  image starts as non-root with no writable dependency on /
+  termination and readiness behavior pass under load</code></pre>
+      <div class="exercise"><strong>Expert exercise</strong>Harden an existing multi-stage image. Produce a before/after SBOM and vulnerability delta, digest pinning plan, BuildKit cache design, non-root/read-only runtime test, signature policy, graceful shutdown test, and rollback criteria.</div>
+    </section>
+    <section class="lesson" id="standards-containers">
+      <h2>6. Container Standards and a Production Image Contract</h2>
+      <table><thead><tr><th>Standard / guide</th><th>Scope</th><th>Implementation detail</th></tr></thead><tbody>
+        <tr><td>OCI Image and Distribution Specifications</td><td>Portable manifests, layers, indexes, content digests, and registry interchange</td><td>Publish and promote by content digest; verify multi-architecture index and platform selection</td></tr>
+        <tr><td>CIS Docker Benchmark</td><td>Daemon, host, image, container, and security-configuration guidance</td><td>Translate applicable controls into image policy and runtime admission; mark host controls separately</td></tr>
+        <tr><td>NIST SP 800-190</td><td>Container application, image, registry, orchestrator, and host risk</td><td>Cover threat model, content trust, runtime monitoring, secrets, and isolation</td></tr>
+        <tr><td>SPDX / CycloneDX</td><td>SBOM representation</td><td>Generate from the final image plus build-time components where policy requires them</td></tr>
+        <tr><td>SLSA / Sigstore</td><td>Build provenance and artifact authenticity</td><td>Verify expected builder identity, source, predicate, and digest</td></tr>
+      </tbody></table>
+      <h3>Runtime contract deep dive</h3>
+      <pre><code>securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: [drop: ALL]
+  seccompProfile: RuntimeDefault
+
+Operations:
+  finite startup and readiness
+  SIGTERM drain with explicit grace period
+  no secret material in layer history or image config
+  resource use remains bounded for p99 request mix</code></pre>
+      <p>Minimal images reduce attack surface, but distroless images can make incident diagnosis harder. Provide ephemeral debugging procedures, symbol/source mappings where needed, and an SBOM rather than adding a shell by default.</p>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://github.com/opencontainers/image-spec" target="_blank" rel="noreferrer">OCI Image Specification</a> — portable image manifests, layers, indexes, and descriptors.</li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/190/final" target="_blank" rel="noreferrer">NIST SP 800-190</a> — application container security guidance.</li>
 <li><a href="https://docs.docker.com/build/building/best-practices/" target="_blank" rel="noreferrer">Docker build best practices</a> — official guidance.</li>
 <li><a href="https://docs.docker.com/compose/" target="_blank" rel="noreferrer">Docker Compose docs</a> — Compose specification and CLI.</li>
 <li><a href="https://podman.io/docs" target="_blank" rel="noreferrer">Podman docs</a> — rootless containers.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-02-git-collaboration-handbook.html">← Previous: Git Team Collaboration</a><a class="lesson-link" href="devops-04-dev-containers-handbook.html">Next lesson: Dev Containers →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

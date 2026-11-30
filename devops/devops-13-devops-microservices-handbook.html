@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Architect level: opinionated DevOps architecture for a 20-service platform covering repos, trunk-based flow, CI, GitOps with Argo CD, Helm, Kubernetes, observability, secrets, environments, and security.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Expert DevOps for a 20-service platform: compatibility, fleet CI and GitOps, Kubernetes operations, identity, SLO dependencies, policy, observability, and upgrades.">
   <title>13. Architecting DevOps for 20 microservices | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">13 / 14 · Architect</span>
+    <span class="path-progress">13 / 14 · Expert</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-12-devops-modular-monolith-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-14-pipeline-case-studies-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 13 · Architect · An opinionated reference architecture and the reasoning behind every choice</div>
+      <div class="eyebrow">Step 13 · Expert · Govern 20 services without losing team autonomy</div>
       <h1>Architecting DevOps for 20 microservices</h1>
       <p class="lede">With around twenty services and multiple teams, consistency becomes the main challenge. This capstone gives an opinionated reference architecture, explains each decision and the alternatives, and ties together everything in the path.</p>
       <div class="hero-meta"><span class="badge">Reference architecture</span><span class="badge">GitOps</span><span class="badge">Helm and Argo CD</span><span class="badge">Observability</span><span class="badge">Security</span><span class="badge">Decision log</span></div>
@@ -94,16 +94,51 @@
 <tr><td>Platform</td><td>Backstage or similar portal, golden paths</td><td>Scripts and docs</td><td>Fewer than ~10 teams</td></tr></tbody></table>
 <div class="exercise"><strong>Capstone</strong>Design the architecture for your own system: list services and owners, choose repo and branching strategy, draw the pipeline, define environments and promotion, choose GitOps and secrets tooling, set SLOs, and write a one-page decision record for each choice.</div>
     </section>
+    <section class="lesson" id="expert-microservices">
+      <h2>9. Expert Microservice Operations: Standardization Without a Distributed Monolith</h2>
+      <p>Twenty services magnify version skew, transitive dependency failure, platform control-plane risk, and on-call ambiguity. The operating model must preserve independent ownership while constraining release, contract, identity, and telemetry interfaces.</p>
+      <table><thead><tr><th>Cross-Service Risk</th><th>Architecture / DevOps Control</th><th>Required Evidence</th></tr></thead><tbody>
+        <tr><td>Shared release coupling</td><td>Backward-compatible contracts, consumer tests, independent promotion, feature controls</td><td>Deploy every supported producer/consumer version combination</td></tr>
+        <tr><td>Transitive timeout chain</td><td>End-to-end deadline budgets, retries only at safe layers, circuit breaking and bulkheads</td><td>Dependency-latency fault test with bounded amplification</td></tr>
+        <tr><td>Platform template change breaks fleet</td><td>Versioned golden path, adoption policy, staged rollout, automated compatibility</td><td>Canary cohort, fleet inventory, rollback, and escape-hatch metrics</td></tr>
+        <tr><td>Inconsistent tenant authorization</td><td>Service-owned policy, identity propagation, common library only for primitives</td><td>Cross-tenant and confused-deputy tests per trust boundary</td></tr>
+        <tr><td>Observability blind spots</td><td>Metadata contract, trace propagation, SLO/runbook scaffold, service catalog owner</td><td>Trace a user journey through all hops and identify the responsible team</td></tr>
+      </tbody></table>
+      <h3>Fleet Change Management</h3>
+      <ol><li>Inventory service owners, versions, runtime, contract consumers, data dependencies, and risk tier.</li><li>Model compatibility and blast radius before changing a shared workflow, chart, policy, or identity primitive.</li><li>Canary by cohort and verify service-specific SLOs, not only platform-level health.</li><li>Stop on aggregate error-budget burn, control-plane instability, or a growing exception count.</li><li>Back out and leave a report identifying affected services, observed behavior, and retry conditions.</li></ol>
+      <div class="exercise"><strong>Expert exercise</strong>Produce a 20-service operating architecture and fleet-upgrade plan. Include service ownership, contract compatibility, identity trust, GitOps cohorts, SLO/error-budget dependency model, telemetry cardinality, database migration coordination, platform rollback, and evidence for avoiding a distributed monolith.</div>
+    </section>
+    <section class="lesson" id="standards-microservices">
+      <h2>10. Standards and Contracts for a Multi-Service Fleet</h2>
+      <table><thead><tr><th>Concern</th><th>Portable reference</th><th>Fleet contract</th></tr></thead><tbody>
+        <tr><td>Telemetry</td><td>OpenTelemetry + W3C Trace Context</td><td>Every hop propagates context; service owner, environment and schema metadata is stable</td></tr>
+        <tr><td>Event and API compatibility</td><td>OpenAPI/AsyncAPI/Protobuf compatibility policy and semantic versioning</td><td>Producer and consumer matrix, deprecation window, breaking-change review, contract CI</td></tr>
+        <tr><td>Reliability</td><td>SRE SLO/error-budget practice and chaos principles</td><td>Per-service SLO plus dependency budget, deadline/retry ownership, tested degraded paths</td></tr>
+        <tr><td>Delivery trust</td><td>SLSA, OpenGitOps, Sigstore, SBOM formats</td><td>Digest-level promotion, verified admission, fleet rollback, vulnerability response</td></tr>
+        <tr><td>Kubernetes/security</td><td>CIS, Pod Security Standards, Gateway API, NetworkPolicy/CNI</td><td>Workload baseline, identity, network/policy conformance, upgrade and exemption process</td></tr>
+      </tbody></table>
+      <h3>Service definition checklist</h3>
+      <pre><code>owner, domain, data authority, risk tier
+API/events and compatibility policy
+SLO, dependency budget, dashboard, runbook
+resource, secret, network, and deployment identity
+image/chart/config provenance and policy
+data migration and rollback
+decommission procedure and consumers</code></pre>
+      <p>A platform template is not complete until each generated service has these answers. Otherwise standardization produces many uniformly deployed but operationally ownerless services.</p>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://opentelemetry.io/docs/specs/semconv/" target="_blank" rel="noreferrer">OpenTelemetry semantic conventions</a> — consistent fleet telemetry.</li>
+<li><a href="https://sre.google/workbook/table-of-contents/" target="_blank" rel="noreferrer">Google SRE Workbook</a> — SLO, incident, and operational practices.</li>
 <li><a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a> — the template set that implements this architecture.</li>
 <li><a href="https://argo-cd.readthedocs.io/" target="_blank" rel="noreferrer">Argo CD</a> and <a href="https://argo-rollouts.readthedocs.io/" target="_blank" rel="noreferrer">Argo Rollouts</a> — GitOps and progressive delivery.</li>
 <li><a href="https://cloud.google.com/architecture/devops" target="_blank" rel="noreferrer">Google Cloud DevOps capabilities</a> — DORA capability catalogue.</li>
 <li><a href="https://landscape.cncf.io/" target="_blank" rel="noreferrer">CNCF Landscape</a> — tools by category.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-12-devops-modular-monolith-handbook.html">← Previous: DevOps Architecture: Modular Monolith</a><a class="lesson-link" href="devops-14-pipeline-case-studies-handbook.html">Next lesson: Pipeline Case Studies →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-11-21">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="An advanced architectural guide to API gateways: product comparisons, rate limiting algorithms, canary traffic routing, zero trust mTLS, AI gateways, and API lifecycles.">
   <title>11. API Gateway Patterns | Architecture Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>Architecture Path</span> / Handbooks</a>
-    <span class="path-progress">11 / 13 · Advanced</span>
+    <span class="path-progress">11 / 13 · Expert</span>
     <nav class="course-nav" aria-label="Learning path">
       <a href="architecture-10-graphql.html">← Previous</a>
       <a href="../index.html">All handbooks</a>
@@ -22,7 +22,7 @@
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 11 · Advanced · Edge and API policy</div>
+      <div class="eyebrow">Step 11 · Expert · Resilient edge control planes</div>
       <h1>API gateway patterns</h1>
       <p class="lede">An API gateway is the governed edge for routing, identity verification, traffic policy, and telemetry. It shields internal microservices from public exposure, while centralizing cross-cutting policies without violating backend domain ownership.</p>
       <div class="hero-meta">
@@ -197,12 +197,36 @@ end</code></pre>
       </ul>
     </section>
 
+    <section class="lesson" id="expert-gateway">
+      <h2>5. Expert Gateway Architecture: Policy Safety and Regional Resilience</h2>
+      <p>A gateway is a shared blast-radius boundary and often a configuration control plane. Expert designs separate availability of data-plane request processing from availability of policy publication, define fail-open versus fail-closed behavior per route, and prevent a bad configuration from taking every domain offline.</p>
+      <table>
+        <thead><tr><th>Gateway Decision</th><th>Fail-Safe Default</th><th>Expert Validation</th></tr></thead>
+        <tbody>
+          <tr><td>JWT/auth policy</td><td>Fail closed if signature or audience cannot be verified; only cached keys with valid freshness</td><td>Rotation drill, missing-claim matrix, key-server outage test</td></tr>
+          <tr><td>Rate-limit state store</td><td>Choose explicit local fallback by endpoint risk; never silently disable quotas</td><td>Partition limit store, compare global overage and local fairness</td></tr>
+          <tr><td>AI or content inspection</td><td>Fail closed for regulated paths; bounded degraded behavior for low-risk paths</td><td>Prompt-injection, PII, model-fallback, cost-cap, and timeout tests</td></tr>
+          <tr><td>Gateway configuration</td><td>Signed, versioned, schema-validated, progressive rollout with instant rollback</td><td>Canary route-level metrics and syntactic plus semantic validation</td></tr>
+          <tr><td>Regional outage</td><td>Route independent regions using health that includes data path, not only edge liveness</td><td>Remove a region under load and measure recovery, state divergence, and retry load</td></tr>
+        </tbody>
+      </table>
+      <h3>Policy Ownership</h3>
+      <p>Centralize cross-cutting protocol, transport, abuse, and observability controls. Keep domain resource authorization and business invariants with the authoritative service. A gateway token can identify and constrain a caller, but it must not become the only enforcement point for account ownership or tenant isolation.</p>
+      <ul>
+        <li>Bound header, body, query, connection, queue, and streaming memory.</li>
+        <li>Distinguish retryable gateway failures from upstream application errors.</li>
+        <li>Track policy version, route, tenant, region, and upstream in metrics and traces.</li>
+        <li>Maintain direct service SLOs so a healthy gateway cannot hide a degraded dependency.</li>
+      </ul>
+    </section>
+
     <section class="lesson" id="practice">
-      <h2>5. Practical Exercises</h2>
+      <h2>6. Practical Exercises</h2>
       <ol>
         <li><strong>Gateway Selection:</strong> Your company is migrating 40 microservices to Amazon EKS and needs gRPC routing, OAuth JWT validation, and automated canary deployments. Evaluate Envoy Gateway vs. AWS API Gateway vs. Kong. Which best fits this topology?</li>
         <li><strong>Rate Limit Design:</strong> Formulate a 3-tier rate limiting policy for a financial market data API (Free Tier: 10 req/min; Pro Tier: 1,000 req/min; Enterprise Tier: 10,000 req/min with dedicated burst allowances). Define standard IETF <code>RateLimit-*</code> HTTP response headers.</li>
         <li><strong>AI Gateway Routing Rule:</strong> Design a configuration rule for an AI gateway that routes code generation prompts to Claude Sonnet, falls back to GPT-4o on timeout &gt; 3s, and blocks any request containing unencrypted credit card regexes.</li>
+        <li><strong>Gateway Control-Plane Review:</strong> Design a safe configuration pipeline for 2,000 routes across three regions. Include schema validation, policy tests, signing, staged rollout, route-level rollback, fail-open/closed decisions, and proof that a poisoned route cannot consume the global control plane.</li>
       </ol>
     </section>
 
@@ -220,7 +244,7 @@ end</code></pre>
       <a class="lesson-link" href="architecture-10-graphql.html">← Previous: GraphQL</a>
       <a class="lesson-link" href="architecture-12-togaf.html">Next lesson: TOGAF →</a>
     </div>
-    <footer class="site-footer">Architecture learning path · Updated 2026-11-21 · Centralize edge policy, but keep resource authorization with domain owners.</footer>
+    <footer class="site-footer">Architecture learning path · Updated 2026-11-30 · Centralize edge policy, but keep resource authorization with domain owners.</footer>
   </main>
 </body>
 </html>

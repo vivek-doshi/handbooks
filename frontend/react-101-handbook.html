@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30"><meta name="description" content="React 101 beginner handbook covering components, JSX, props, state, events, effects, lists and keys, forms, data flow, TypeScript, hooks, composition, Tailwind styling, accessibility, and testing."><title>React 101: Foundations | Frontend Learning Path</title><link rel="stylesheet" href="learning-path.css"></head><body><a class="skip-link" href="#main">Skip</a>
+<header class="course-header"><a class="brand" href="../index.html"><span>Frontend Path</span> / Handbooks</a><span class="path-progress">React 101 · Beginner</span><nav class="course-nav"><a href="tailwind-handbook.html">← Tailwind</a><a href="../index.html">All</a><a href="react-201-handbook.html">201 →</a></nav></header>
+<main class="course" id="main"><section class="hero"><div class="eyebrow">React 101 · Beginner · Components and state</div><h1>React foundations</h1><p class="lede">React builds interfaces from composable components. UI is derived from state and props; events update state; React renders the component tree and reconciles the DOM. Learn data flow before adding routers, stores, or server frameworks.</p><div class="hero-meta"><span class="badge">Components</span><span class="badge">JSX</span><span class="badge">State and props</span><span class="badge">Hooks</span><span class="badge">Testing</span></div></section>
+<section class="lesson" id="jsx"><h2>1. Components, JSX, and TypeScript</h2><p>A component is a function returning a React node. JSX is syntax that compiles to React elements; it is not HTML. Component names start uppercase, expressions use braces, attributes use React property names, and classes use <code>className</code>.</p><pre><code>type WelcomeProps = {
+  name: string;
+  isAdmin?: boolean;
+};
+
+export function Welcome({ name, isAdmin = false }: WelcomeProps) {
+  return (
+    &lt;section className="rounded-xl border p-4"&gt;
+      &lt;h1&gt;Welcome, {name}&lt;/h1&gt;
+      {isAdmin &amp;&amp; &lt;p&gt;Administration enabled&lt;/p&gt;}
+    &lt;/section&gt;
+  );
+}</code></pre></section>
+<section class="lesson" id="flow"><h2>2. One-way data flow</h2><p>Props flow down. Events communicate intent upward through callbacks. Keep one owner for each piece of mutable state. Derive values during render rather than duplicating state.</p><pre><code>function Counter() {
+  const [count, setCount] = useState(0);
+  return (
+    &lt;button onClick={() =&gt; setCount(c =&gt; c + 1)}&gt;
+      Count: {count}
+    &lt;/button&gt;
+  );
+}</code></pre><h3>State update rules</h3><ul><li>Do not mutate arrays/objects in state; create the next immutable value.</li><li>Use the functional updater when the next value depends on the previous value.</li><li>Setters schedule a render; do not assume state is changed immediately after calling them.</li><li>Lift state only when multiple components need a shared source of truth.</li><li>Do not store a value in state if it can be derived from other props/state.</li></ul></section>
+<section class="lesson" id="rendering"><h2>3. Rendering lists, conditions, and keys</h2><pre><code>{items.length ? (
+  &lt;ul&gt;
+    {items.map(item =&gt; (
+      &lt;li key={item.id}&gt;{item.name}&lt;/li&gt;
+    ))}
+  &lt;/ul&gt;
+) : (
+  &lt;EmptyState /&gt;
+)}</code></pre><p>Keys identify component instances across renders. Use a stable entity identity, not array position, for reorderable/addable/removeable lists. A key should not be derived from random values on every render.</p></section>
+<section class="lesson" id="forms"><h2>4. Forms and events</h2><p>Controlled inputs get their value from state. Uncontrolled inputs leave DOM value ownership to the browser and use refs/form data when needed. Controlled state is useful for dependent validation and rendering; it also adds render work.</p><pre><code>function EmailForm({ onSubmit }: Props) {
+  const [email, setEmail] = useState("");
+  return (
+    &lt;form onSubmit={event =&gt; {
+      event.preventDefault();
+      onSubmit(email);
+    }}&gt;
+      &lt;label htmlFor="email"&gt;Email&lt;/label&gt;
+      &lt;input id="email" type="email" value={email}
+        onChange={e =&gt; setEmail(e.target.value)} /&gt;
+      &lt;button type="submit" className="mt-3 rounded bg-blue-600 px-4 py-2"&gt;Save&lt;/button&gt;
+    &lt;/form&gt;
+  );
+}</code></pre></section>
+<section class="lesson" id="effects"><h2>5. Effects: synchronize with external systems</h2><p><code>useEffect</code> is for synchronization with external systems: subscriptions, timers, browser APIs, network connections, or cleanup. It is not a place to derive values or react to every prop by copying them to state.</p><pre><code>useEffect(() =&gt; {
+  const controller = new AbortController();
+
+  fetch(`/api/users/${id}`, { signal: controller.signal })
+    .then(response =&gt; response.json())
+    .then(setUser)
+    .catch(error =&gt; {
+      if (error.name !== "AbortError") setError(error);
+    });
+
+  return () =&gt; controller.abort();
+}, [id]);</code></pre><p>Every reactive dependency read by the effect belongs in the dependency list. Cleanup must reverse subscriptions, timers, and external connections. Prefer a framework/data library for server cache and mutations rather than reproducing request state by hand.</p></section>
+<section class="lesson" id="refs"><h2>6. Refs and component boundaries</h2><p>A ref stores a mutable value that should not trigger rendering. Common uses include DOM elements, timers, previous external instances, and non-reactive state. Do not use refs to bypass React for values that affect visible UI.</p><pre><code>const inputRef = useRef&lt;HTMLInputElement&gt;(null);
+useEffect(() =&gt; { inputRef.current?.focus(); }, []);
+return &lt;input ref={inputRef} aria-label="Search" /&gt;;</code></pre></section>
+<section class="lesson" id="style"><h2>7. Styling with Tailwind</h2><p>Use Tailwind utilities for layout, spacing, state, type, and responsive composition. Keep components semantic and typed. Static utility strings are detectable by Tailwind; dynamic class concatenation from arbitrary data can be missed.</p><pre><code>&lt;article className="grid gap-3 rounded-2xl border border-slate-700 p-4
+  sm:grid-cols-[auto_1fr] hover:border-slate-500"&gt;...</code></pre><p>Use the <a href="tailwind-handbook.html">Tailwind specialist handbook</a> for v4 installation and Angular/React integration.</p></section>
+<section class="lesson" id="test"><h2>8. Testing and accessibility</h2><ul><li>Test behavior the user can observe: role, name, text, interaction, output.</li><li>Avoid testing implementation state/counters or internal function calls.</li><li>Use semantic button, form, label, list, table, dialog, and link elements.</li><li>Verify keyboard order, focus, Escape, disabled/loading state, live regions, and labels.</li><li>Keep component tests deterministic; use request mocks for network boundaries.</li></ul><pre><code>await user.click(screen.getByRole("button", { name: /save/i }));
+expect(await screen.findByText("Saved")).toBeInTheDocument();</code></pre><div class="exercise"><strong>React 101 capstone</strong>Build a searchable, filterable order list with loading/error/empty states, controlled filter, semantic form, stable keys, Tailwind responsive layout, abort-safe fetch, focus behavior, and user-level component tests.</div></section>
+<section class="lesson" id="reading"><h2>Further reading</h2><ul><li><a href="https://react.dev/learn" target="_blank">React Learn</a></li><li><a href="https://react.dev/reference/react" target="_blank">React reference</a></li><li><a href="https://testing-library.com/docs/react-testing-library/intro/" target="_blank">React Testing Library</a></li></ul></section><div class="lesson-footer"><a class="lesson-link" href="tailwind-handbook.html">← Tailwind</a><a class="lesson-link" href="react-201-handbook.html">React 201 →</a></div><footer class="site-footer">Frontend · React 101 · Updated 2026-11-30</footer></main></body></html>

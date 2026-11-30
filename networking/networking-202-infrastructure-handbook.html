@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="handbook-version" content="v1">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Networking 202: intermediate network infrastructure covering VLSM, VLANs, switching, static and dynamic routing, OSPF, BGP fundamentals, NAT, DHCP, firewalls, load balancing, DNS, and IPv6.">
+  <title>Networking 202: Infrastructure | Networking Learning Path</title>
+  <link rel="stylesheet" href="learning-path.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to lesson</a>
+  <header class="course-header">
+    <a class="brand" href="../index.html"><span>Networking Path</span> / Handbooks</a>
+    <span class="path-progress">202 / Intermediate</span>
+    <nav class="course-nav"><a href="networking-101-foundations-handbook.html">← 101</a><a href="../index.html">All handbooks</a><a href="networking-301-advanced-handbook.html">Next: 301 →</a></nav>
+  </header>
+  <main class="course" id="main">
+    <section class="hero">
+      <div class="eyebrow">Networking 202 · Intermediate · Design and operate LAN/WAN infrastructure</div>
+      <h1>Network infrastructure: segmentation, routing, address services, and policy</h1>
+      <p class="lede">Networking 202 turns subnet calculations into multi-segment designs. You will select prefixes, define VLAN and trust boundaries, choose routing behavior, operate DHCP/DNS/NAT, and understand how packets move through switching, routing, firewall, and load-balancing layers.</p>
+      <div class="hero-meta"><span class="badge">VLSM and address planning</span><span class="badge">VLANs</span><span class="badge">Routing</span><span class="badge">NAT</span><span class="badge">DHCP/DNS</span><span class="badge">Resilience</span></div>
+    </section>
+
+    <section class="lesson" id="address-plan">
+      <h2>1. VLSM and an address plan that can evolve</h2>
+      <p>Variable Length Subnet Masking (VLSM) divides a larger network into prefixes sized for each requirement. Start with documented growth, routing summarization, and future connectivity. Do not allocate every available address now; reserve coherent blocks for environments, regions, products, and non-overlapping partner ranges.</p>
+      <table>
+        <thead><tr><th>Zone</th><th>Forecast addresses</th><th>Chosen prefix</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr><td>User LANs</td><td>800</td><td>/22 = 1,024</td><td>Accommodates growth while aggregating four /24s</td></tr>
+          <tr><td>Server network</td><td>120</td><td>/24 = 256</td><td>Operational headroom for VIPs, agents, and HA interfaces</td></tr>
+          <tr><td>Management</td><td>25</td><td>/27 = 32</td><td>Small controlled surface; reserve next /27 nearby</td></tr>
+          <tr><td>Point-to-point links</td><td>2</td><td>/30 = 4 or /31 where supported</td><td>Only two endpoints; avoid wasting a /24</td></tr>
+        </tbody>
+      </table>
+      <pre><code>Parent: 10.20.0.0/16
+  Region A: 10.20.0.0/18
+  Region B: 10.20.64.0/18
+  Growth:   10.20.128.0/17
+
+Region A:
+  users:       10.20.0.0/22
+  servers:     10.20.4.0/24
+  management:  10.20.5.0/27
+  services:    10.20.5.32/27
+  links:       10.20.16.0/28</code></pre>
+      <h3>Addressing rules</h3>
+      <ul><li>Keep routes summarizable: allocate adjacent blocks for each site or region.</li><li>Document reserved, system, loopback, transit, public, and partner blocks separately.</li><li>Avoid overlapping with corporate, cloud, acquired-company, vendor VPN, Kubernetes, and container ranges.</li><li>Use separate ranges for production and non-production when risk, connectivity, and recovery justify separation.</li><li>Make duplicate/overlap checking part of onboarding and change control.</li></ul>
+      <div class="callout"><strong>Most expensive addressing error</strong>Two networks with the same prefix can work internally and fail when they are peered, connected to a VPN, or merged. Address overlap cannot be solved by a more specific route if both sides require the same destination identity.</div>
+    </section>
+
+    <section class="lesson" id="vlan">
+      <h2>2. Switching, VLANs, trunks, and local failure domains</h2>
+      <p>A VLAN separates one physical switch domain into logical Layer 2 broadcast domains. Access ports assign an endpoint to one VLAN. Trunk ports carry multiple tagged VLANs between switches, routers, and virtualization hosts. A VLAN is not encryption, and devices in distinct VLANs still need Layer 3 forwarding and firewall policy to communicate.</p>
+      <table>
+        <thead><tr><th>Concept</th><th>Purpose</th><th>Common fault</th></tr></thead>
+        <tbody>
+          <tr><td>Access VLAN</td><td>Assign end devices to one segment</td><td>Port assigned to wrong VLAN; endpoint receives no expected DHCP address</td></tr>
+          <tr><td>802.1Q trunk</td><td>Carry multiple VLAN tags on a link</td><td>Allowed VLAN mismatch, native VLAN mismatch, or wrong port mode</td></tr>
+          <tr><td>Spanning Tree</td><td>Prevent Layer 2 forwarding loops</td><td>Blocked port or repeated topology change; slow reconvergence</td></tr>
+          <tr><td>Port aggregation</td><td>More bandwidth and link resilience</td><td>One side configured as a bundle and the other as independent links</td></tr>
+          <tr><td>SVI / router subinterface</td><td>Default gateway for a VLAN</td><td>Gateway has wrong subnet or VLAN interface is administratively down</td></tr>
+        </tbody>
+      </table>
+      <p>Keep each VLAN tied to a purpose, prefix, default gateway, security policy, owner, and DHCP scope. Large Layer 2 domains increase broadcast, ARP/ND, spanning-tree, and blast-radius concerns. Prefer routed boundaries between independently operated areas.</p>
+    </section>
+
+    <section class="lesson" id="routing">
+      <h2>3. Static and dynamic routing</h2>
+      <h3>Route selection</h3>
+      <p>Routers choose the most specific matching prefix first (longest prefix match), then compare route attributes such as administrative distance and metric when the prefixes are equally specific. A <code>/32</code> or <code>/128</code> host route beats a broader prefix even if it appears less preferred by another metric.</p>
+      <pre><code>Destination: 10.40.5.18
+Routes:
+  0.0.0.0/0      via internet router
+  10.40.0.0/16   via campus router
+  10.40.5.0/24   via branch router
+Result: 10.40.5.0/24 is selected (longest prefix)</code></pre>
+      <table>
+        <thead><tr><th>Routing method</th><th>Use when</th><th>Main risk</th></tr></thead>
+        <tbody>
+          <tr><td>Static / route table</td><td>Small stable topology or a deliberately controlled boundary</td><td>Manual drift and no automatic alternate path</td></tr>
+          <tr><td>OSPF/IS-IS</td><td>One administrative domain requiring fast internal convergence</td><td>Mis-area, adjacency, timer, or scale design can cause instability</td></tr>
+          <tr><td>BGP</td><td>Policy-based exchange across organizations, sites, clouds, and Internet edges</td><td>Route leaks, prefix filters, asymmetric paths, session reset, and operational complexity</td></tr>
+        </tbody>
+      </table>
+      <h3>OSPF in one page</h3>
+      <ul><li>Routers in an area form adjacencies and exchange a link-state view.</li><li>Each router independently calculates the shortest paths.</li><li>Area and stub design reduce flooding and routing-table complexity.</li><li>Authentication, passive interfaces, timers, and MTU consistency matter.</li><li>OSPF routes inside one trust domain; do not expose it across an untrusted boundary without deliberate redistribution.</li></ul>
+      <h3>BGP fundamentals</h3>
+      <p>BGP exchanges prefixes and path attributes between autonomous systems or controlled route domains. It is designed for policy, not merely the shortest path. Common controls include prefix lists, maximum-prefix limits, route origin filtering, communities, AS-path controls, local preference, and Multi-Exit Discriminator (MED).</p>
+      <p>BGP can be active while the data plane still fails if next-hop reachability, an intermediate firewall, asymmetric routing, or source/destination policy is wrong. Verify advertised, received, selected, and installed routes separately.</p>
+    </section>
+
+    <section class="lesson" id="nat">
+      <h2>4. DHCP, NAT, and stateful flow translation</h2>
+      <h3>DHCP</h3>
+      <p>DHCP assigns an IP address, subnet mask/prefix, default gateway, DNS servers, and options for a lease. A relay/helper forwards client broadcasts across routed segments to a centralized DHCP server. Troubleshooting must include scope exhaustion, duplicate scopes, relay interface configuration, conflicting static addresses, and option delivery.</p>
+      <h3>NAT types</h3>
+      <table>
+        <thead><tr><th>Type</th><th>Behavior</th><th>Use</th></tr></thead>
+        <tbody>
+          <tr><td>Source NAT (SNAT/PAT)</td><td>Translate a private source address, often with a unique public port</td><td>Outbound Internet from many internal systems</td></tr>
+          <tr><td>Destination NAT (DNAT)</td><td>Translate an inbound public destination to an internal endpoint</td><td>Publish a service without exposing internal routing directly</td></tr>
+          <tr><td>One-to-one NAT</td><td>Map a dedicated address on each side</td><td>Legacy integration or overlapping address interconnect</td></tr>
+        </tbody>
+      </table>
+      <p>NAT devices keep state: the external-to-internal tuple mapping. A flow can break after state loss, timeout, asymmetrical return path, or port exhaustion. NAT solves some addressing and exposure problems, but it complicates identity, protocol troubleshooting, and peer-to-peer behavior; it is not a security policy by itself.</p>
+      <div class="example"><strong>CGNAT / cloud NAT</strong>A managed outbound NAT service may have a finite number of source ports per destination. High fan-out, short-lived connections, or slow draining can exhaust ports even while CPU and memory appear healthy. Track connection creation, active mappings, reuse, and packet drops.</div>
+    </section>
+
+    <section class="lesson" id="security">
+      <h2>5. Firewalls, ACLs, and zone policy</h2>
+      <p>Stateful firewalls track allowed outbound and related return traffic. Stateless ACLs evaluate every packet direction independently. Build policy from required flows rather than from subnet names alone:</p>
+      <pre><code>source identity:   order-api workload / security group
+destination:       inventory-api endpoint
+port/protocol:     TCP 8443
+direction:         egress + paired ingress
+identity:          workload/service identity
+reason/owner:      checkout synchronous dependency
+logging:           deny and rate-limited allow audit
+expiry:            exception expires 2027-03-31</code></pre>
+      <ul><li>Default deny between trust zones, then explicitly permit needed flows.</li><li>Use application/service identity when available; IP-based allowlists become stale during autoscaling.</li><li>Do not open broad return-path ranges for stateful flows, and inspect policy ordering on first-match systems.</li><li>Separate management plane traffic from user/data traffic.</li><li>Log denied flows with enough context to troubleshoot without logging sensitive payloads.</li></ul>
+    </section>
+
+    <section class="lesson" id="delivery">
+      <h2>6. Load balancers, health checks, and DNS traffic steering</h2>
+      <p>Load balancers must distribute only to endpoints capable of serving the request. A health check that confirms TCP open but not database readiness can send users to a process that returns errors. A deep check may overload dependencies, so separate liveness, readiness, and dependency diagnosis where practical.</p>
+      <table>
+        <thead><tr><th>Layer</th><th>Decisions</th><th>Tradeoff</th></tr></thead>
+        <tbody>
+          <tr><td>L4</td><td>IP/port and TCP state</td><td>High throughput but limited application insight</td></tr>
+          <tr><td>L7</td><td>HTTP host/path/header, TLS identity, cookies, retries</td><td>Flexible but adds proxy CPU, trust, and request semantics</td></tr>
+          <tr><td>Global DNS</td><td>Region/location/health at name-resolution time</td><td>TTL and client caching delay rapid movement</td></tr>
+          <tr><td>Anycast edge</td><td>Same address announced from multiple locations</td><td>Fast internet routing but stateful and failover behavior require testing</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="lesson" id="ipv6">
+      <h2>7. Practical IPv6</h2>
+      <p>IPv6 removes IPv4 address scarcity but not routing, firewall, DNS, and operational needs. Common production components include:</p>
+      <ul><li>Global unicast routes for Internet reachability.</li><li>Link-local <code>fe80::/10</code> addresses for local next hops and neighbor discovery.</li><li>SLAAC and/or DHCPv6 for address and option assignment.</li><li>AAAA DNS records and dual-stack resolver/client behavior.</li><li>ICMPv6, which carries essential path MTU and neighbor-discovery functions and must not be broadly blocked.</li></ul>
+      <p>Dual stack is not “IPv4 plus an unprotected copy.” Apply equivalent firewall, monitoring, identity, source selection, load balancing, and incident runbooks. An unmonitored IPv6 path can bypass controls accidentally.</p>
+    </section>
+
+    <section class="lesson" id="design">
+      <h2>8. Intermediate design lab</h2>
+      <p>Design an office and data-center network for 1,200 users, 200 servers, a guest network, administrators, and two external partners.</p>
+      <ol><li>Allocate a non-overlapping VLSM plan with 30% growth per zone.</li><li>Define VLAN/prefix mapping, gateways, DHCP scopes, DNS zones, and security policy.</li><li>Choose static, OSPF, or BGP routing per boundary and explain why.</li><li>Specify NAT for Internet and a no-NAT partner path if identities must be end-to-end.</li><li>Provide two failure scenarios: core switch loss and Internet-border asymmetry.</li><li>Define verification for reachability, ACL policy, DHCP lease, route convergence, and DNS.</li></ol>
+    </section>
+
+    <section class="lesson" id="sources">
+      <h2>Further reading</h2>
+      <ul>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc4632" target="_blank" rel="noreferrer">RFC 4632: Classless Inter-Domain Routing</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc2328" target="_blank" rel="noreferrer">RFC 2328: OSPF Version 2</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc4271" target="_blank" rel="noreferrer">RFC 4271: Border Gateway Protocol 4</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc3022" target="_blank" rel="noreferrer">RFC 3022: Traditional IP Network Address Translator</a></li>
+      </ul>
+    </section>
+    <div class="lesson-footer"><a class="lesson-link" href="networking-101-foundations-handbook.html">← Networking 101</a><a class="lesson-link" href="networking-301-advanced-handbook.html">Continue: Networking 301 →</a></div>
+    <footer class="site-footer">Networking learning path · 202 · Updated 2026-11-30</footer>
+  </main>
+</body>
+</html>

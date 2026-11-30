@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Advanced: GitOps with Argo CD and Flux, progressive delivery, secrets management, SBOM, SLSA, Sigstore, admission policy, and runtime security.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Expert GitOps and software supply-chain engineering: OpenGitOps, Argo CD/Flux, progressive delivery, workload identity, SLSA, Sigstore, SBOM, policy, revocation, and reconciler recovery.">
   <title>10. GitOps, supply chain security and policy as code | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">10 / 14 · Advanced</span>
+    <span class="path-progress">10 / 14 · Expert</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-09-terraform-iac-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-11-platform-sre-finops-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 10 · Advanced · Declarative delivery you can trust: reconcile, verify, enforce</div>
+      <div class="eyebrow">Step 10 · Expert · Trustworthy declarative delivery and supply-chain control</div>
       <h1>GitOps, supply chain security and policy as code</h1>
       <p class="lede">Once you have pipelines, clusters, and infrastructure as code, the next question is trust: who can change production, and how do we know what we run is what we built? This step covers GitOps delivery, secret handling, software supply chain security, and policy as code.</p>
       <div class="hero-meta"><span class="badge">OpenGitOps</span><span class="badge">Argo CD / Flux</span><span class="badge">Progressive delivery</span><span class="badge">SLSA and Sigstore</span><span class="badge">Kyverno and OPA</span><span class="badge">Runtime security</span></div>
@@ -76,16 +76,55 @@
 <ul><li><strong>Admission policy:</strong> Kyverno or OPA Gatekeeper, and native ValidatingAdmissionPolicy (CEL, GA in 1.30). Start in audit mode, then enforce: no privileged pods, required resource limits, required cost and owner labels, allowed registries, signed images.</li><li><strong>Shift left:</strong> run the same policies in CI with Conftest or Kyverno CLI so developers see failures before merge.</li><li><strong>Runtime:</strong> Falco or Tetragon for syscall-level detection, audit logging, and runbooks for response.</li><li><strong>Compliance evidence:</strong> collect policy results, scan reports, and attestations automatically.</li></ul>
 <div class="exercise"><strong>Practice</strong>Install Argo CD or Flux on a local cluster, deploy an app from a config repo, then add an admission policy that rejects unsigned images and prove it blocks a test pod.</div>
     </section>
+    <section class="lesson" id="expert-gitops">
+      <h2>7. Expert GitOps: Reconciler Availability, Policy Safety, and Revocation</h2>
+      <p>A reconciler is a privileged production control plane. Protect its repository credentials, cluster permissions, source freshness, policy cache, and recovery path independently from application availability. A declarative system is not safe merely because desired state is in Git.</p>
+      <table><thead><tr><th>Failure</th><th>Required Behavior</th><th>Drill / Evidence</th></tr></thead><tbody>
+        <tr><td>Git or registry outage</td><td>Existing workloads remain stable; freshness and last-known-good state become visible</td><td>Disconnect source dependencies and verify no accidental rollback or destructive sync</td></tr>
+        <tr><td>Poisoned config commit</td><td>Protected review, admission, progressive sync, and rapid revert by known-good revision</td><td>Canary a rejected change through every cluster without expanding blast radius</td></tr>
+        <tr><td>Signing root or builder identity revocation</td><td>New deployments fail closed according to policy; already running workloads are inventoried</td><td>Rotate trust root and prove expected acceptance/rejection and incident response</td></tr>
+        <tr><td>Reconciler compromise</td><td>Short-lived or isolated credentials, narrow cluster scope, independent audit trail</td><td>Kill/rebuild controller, revoke identity, reconcile from reviewed source</td></tr>
+        <tr><td>Policy rollout changes semantics</td><td>Audit, report, and enforce phases; known exceptions with expiry</td><td>Test old and new policy with representative workload versions</td></tr>
+      </tbody></table>
+      <h3>Progressive Trust</h3>
+      <ul><li>Verify subject digest, builder identity, source, predicate, and environment policy—not only “signature exists.”</li><li>Separate reconciliation health from workload health so a sync can be complete while the application SLO degrades.</li><li>Use immutable artifact digests and make rollback select a prior digest plus compatible configuration and schema.</li><li>Retain evidence with access and retention controls; an SBOM or attestation cannot prove an unstated property.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Design a multi-region GitOps trust plane. Include source/reconciler failure, policy rollout, signing-key compromise, emergency revocation, config rollback, runtime drift, and evidence proving that an artifact deployed to production came from an approved builder.</div>
+    </section>
+    <section class="lesson" id="standards-supply-chain">
+      <h2>8. Standards-to-Controls Mapping</h2>
+      <table><thead><tr><th>Standard / format</th><th>Claim it can support</th><th>What must still be implemented</th></tr></thead><tbody>
+        <tr><td>OpenGitOps</td><td>Declarative desired state, versioned source, pull reconciliation, continuous drift control</td><td>Repository trust, controller permissions, policy, secret handling, rollout and incident response</td></tr>
+        <tr><td>SLSA provenance</td><td>Who/where/how an artifact was built and which source it came from</td><td>Trusted builder, expected predicate, verification, digest pinning, and source quality</td></tr>
+        <tr><td>in-toto / Sigstore</td><td>Attestable steps and cryptographic artifact/builder identity</td><td>Trust roots, verification policy, identity rotation/revocation, statement semantics</td></tr>
+        <tr><td>SPDX / CycloneDX</td><td>Machine-readable software/component inventory</td><td>Complete generation scope, deployed mapping, vulnerability/License interpretation, response</td></tr>
+        <tr><td>NIST SSDF</td><td>Secure source, build, release, and response practices</td><td>Named control owners, process evidence, exceptions, and audit criteria</td></tr>
+      </tbody></table>
+      <h3>Trust decision at admission</h3>
+      <pre><code>image digest:
+  expected registry and repository
+  signature verifies against approved identity
+  provenance builder/source/predicate are allowed
+  SBOM and scan policy meet current SLA
+  workload has approved GitOps path and environment
+  policy and exception are time-valid
+
+Any one failed condition has an explicit:
+  fail-closed/fail-open mode
+  owner, user-visible reason, audit event, and recovery procedure</code></pre>
+      <div class="callout"><strong>Standards boundary</strong>SBOM, provenance, and signatures are complementary evidence. None alone proves absence of malicious code, operational safety, correct authorization, or regulatory certification.</div>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://in-toto.io/" target="_blank" rel="noreferrer">in-toto</a> — signed supply-chain layout and evidence.</li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/218/final" target="_blank" rel="noreferrer">NIST SSDF</a> — secure software development framework.</li>
 <li><a href="https://opengitops.dev/" target="_blank" rel="noreferrer">OpenGitOps</a> — principles and resources.</li>
 <li><a href="https://slsa.dev/" target="_blank" rel="noreferrer">SLSA</a> — supply-chain levels and provenance spec.</li>
 <li><a href="https://docs.sigstore.dev/" target="_blank" rel="noreferrer">Sigstore</a> — keyless signing and verification.</li>
 <li><a href="https://kyverno.io/docs/" target="_blank" rel="noreferrer">Kyverno</a> — Kubernetes-native policy.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-09-terraform-iac-handbook.html">← Previous: Infrastructure as Code (Terraform)</a><a class="lesson-link" href="devops-11-platform-sre-finops-handbook.html">Next lesson: Platform Engineering, SRE and FinOps →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>
