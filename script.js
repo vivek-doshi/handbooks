@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.body.classList.remove('is-loading');
       setTimeout(() => {
         preloader.remove();
-      }, 110);
+      }, 700);
 
       window.removeEventListener('pointerdown', unlockAndPlayAudio);
       window.removeEventListener('keydown', unlockAndPlayAudio);

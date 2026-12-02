@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Architect level: DevOps architecture for modular monoliths with module-aware CI, single artifact promotion, deployment strategies, observability, data migrations, and when to evolve.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Expert DevOps for modular monoliths: module-aware CI, one-artifact promotion, runtime isolation, data migrations, observability, rollback, and measured extraction.">
   <title>12. Architecting DevOps for a modular monolith | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">12 / 14 · Architect</span>
+    <span class="path-progress">12 / 14 · Expert</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-11-platform-sre-finops-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-13-devops-microservices-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 12 · Architect · One deployable, many modules: a lean delivery and operations design</div>
+      <div class="eyebrow">Step 12 · Expert · Operate modularity without multiplying systems</div>
       <h1>Architecting DevOps for a modular monolith</h1>
       <p class="lede">A modular monolith needs less platform than a fleet of microservices, but it still needs a disciplined delivery system. This step designs it end to end, applying every earlier step with the minimum moving parts that stay safe, observable, and easy to evolve.</p>
       <div class="hero-meta"><span class="badge">Single artifact</span><span class="badge">Module-aware CI</span><span class="badge">Zero-downtime</span><span class="badge">Observability</span><span class="badge">Evolution</span></div>
@@ -77,15 +77,52 @@
 <p>Extract one module at a time behind its contract (strangler pattern), reusing the same pipeline templates; Step 13 shows the target operating model if you grow into many services.</p>
 <div class="exercise"><strong>Practice</strong>Draw the pipeline from pull request to production for your monolith, mark each quality gate, and write the rollback and migration plan for one schema change.</div>
     </section>
+    <section class="lesson" id="expert-monolith-delivery">
+      <h2>7. Expert Modular-Monolith Delivery: Isolation Inside One Deployable</h2>
+      <p>The DevOps advantage of one artifact disappears when module owners cannot test, migrate, observe, or fail independently. Preserve shared operational simplicity while enforcing module-specific contracts and budgets.</p>
+      <table><thead><tr><th>Isolation Dimension</th><th>Mechanism</th><th>Production Evidence</th></tr></thead><tbody>
+        <tr><td>Build and test impact</td><td>Affected-module selection backed by dependency graph plus periodic full suite</td><td>Measured test escape rate and detection from forced cross-module failure</td></tr>
+        <tr><td>Schema and data</td><td>Owned schema, migration sequencing, expand/contract, background backfill controls</td><td>Mixed-version deploy and rollback rehearsal</td></tr>
+        <tr><td>Runtime resources</td><td>Per-module timeouts, executors, connection budgets, feature-flag kill switches</td><td>Noisy-module failure does not consume the critical path</td></tr>
+        <tr><td>Observability</td><td>Module, capability, owner, schema-version, and feature attributes</td><td>Journey SLO can be attributed to module and deployment revision</td></tr>
+        <tr><td>Extraction path</td><td>Stable public API, schema ownership, outbox or contract seam, shadow traffic</td><td>Independent operation improves a measured constraint after extraction</td></tr>
+      </tbody></table>
+      <h3>Data Migration as Release Architecture</h3>
+      <ol><li>Expand the schema and keep existing readers/writers valid.</li><li>Deploy compatibility code and verify old/new behavior in shadow or dual read.</li><li>Run a bounded, observable, restartable backfill with data-quality checks.</li><li>Switch writes and reads progressively behind a flag.</li><li>Remove old representation only after rollback and retention windows close.</li></ol>
+      <div class="exercise"><strong>Expert exercise</strong>Design the release architecture for a 12-module monolith with four teams. Include affected-test selection, architecture fitness functions, module budgets, data migration, artifact promotion, module SLO attribution, emergency rollback, and quantitative criteria for extracting one module.</div>
+    </section>
+    <section class="lesson" id="standards-monolith">
+      <h2>8. Standards for Safe Monolith Evolution</h2>
+      <table><thead><tr><th>Practice / reference</th><th>Application to this topology</th><th>Evidence</th></tr></thead><tbody>
+        <tr><td>DORA delivery measures</td><td>Track the single delivery flow plus module-attribution quality</td><td>Lead time, deploy frequency, change fail/recovery, rework by owner/module</td></tr>
+        <tr><td>Architecture Decision Records</td><td>Record why a module remains inside the deployable or is extracted</td><td>Context, alternatives, consequences, triggers and reversal plan</td></tr>
+        <tr><td>OpenTelemetry semantic conventions</td><td>Tag module/capability/owner/data version while preserving journey traces</td><td>Trace context across modules and reliable attribution</td></tr>
+        <tr><td>Database refactoring / expand-contract</td><td>Safe application and schema migration in mixed versions</td><td>Old/new reader and writer matrix, backfill, reconciliation, rollback</td></tr>
+        <tr><td>NIST/CIS secure delivery guidance</td><td>One artifact, one supply chain, privileged pipeline access, runtime controls</td><td>Provenance, policy, admission, least privilege, incident evidence</td></tr>
+      </tbody></table>
+      <h3>Module extraction gate</h3>
+      <pre><code>Do not extract because the module is large. Extract when:
+  team and data ownership are independent
+  runtime/scaling/security constraints materially differ
+  synchronous and transactional coupling is bounded
+  network failure, observability, and on-call are fundable
+  migration can progress incrementally and reverse safely
+
+Then measure whether extraction improved:
+  lead time, reliability, cost, capacity, incident load,
+  and owner autonomy—without moving the bottleneck.</code></pre>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://adr.github.io/" target="_blank" rel="noreferrer">Architecture Decision Records</a> — record significant choices and reconsideration triggers.</li>
+<li><a href="https://dora.dev/research/" target="_blank" rel="noreferrer">DORA research</a> — evidence connecting delivery capabilities and outcomes.</li>
 <li><a href="https://martinfowler.com/bliki/MonolithFirst.html" target="_blank" rel="noreferrer">Monolith First</a> — why to start simple.</li>
 <li><a href="https://www.thoughtworks.com/radar" target="_blank" rel="noreferrer">Thoughtworks Technology Radar</a> — current tooling trends.</li>
 <li><a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a> — templates for each piece of this design.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-11-platform-sre-finops-handbook.html">← Previous: Platform Engineering, SRE and FinOps</a><a class="lesson-link" href="devops-13-devops-microservices-handbook.html">Next lesson: DevOps Architecture: 20 Microservices →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

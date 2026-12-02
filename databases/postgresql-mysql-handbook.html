@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30"><meta name="description" content="Detailed PostgreSQL and MySQL comparison handbook covering architecture, engines, data types, SQL dialects, indexing, JSON, transactions, concurrency, replication, partitioning, security, backup, observability, cloud operation, and migration."><title>PostgreSQL and MySQL: Architecture and Usage | Database Learning Path</title><link rel="stylesheet" href="learning-path.css"></head>
+<body><a class="skip-link" href="#main">Skip to lesson</a><header class="course-header"><a class="brand" href="../index.html"><span>Database Path</span> / Handbooks</a><span class="path-progress">Platform · PostgreSQL &amp; MySQL</span><nav class="course-nav"><a href="sql-301-advanced-handbook.html">← SQL 301</a><a href="../index.html">All handbooks</a><a href="mssql-handbook.html">Next: SQL Server →</a></nav></header>
+<main class="course" id="main">
+  <section class="hero"><div class="eyebrow">Platform guide · PostgreSQL and MySQL · Intermediate to Advanced</div><h1>PostgreSQL and MySQL: same relational goal, different engines</h1><p class="lede">Both are mature open-source relational databases, but their architecture, SQL dialect, default behavior, extension model, replication, indexes, JSON, collation, storage, and operational tooling differ. Use this guide to choose, operate, and migrate without assuming one is a drop-in replacement for the other.</p><div class="hero-meta"><span class="badge">PostgreSQL MVCC</span><span class="badge">MySQL/InnoDB</span><span class="badge">Dialect differences</span><span class="badge">Indexing</span><span class="badge">Replication</span><span class="badge">Migration</span></div></section>
+
+  <section class="lesson" id="architecture"><h2>1. Architecture and storage model</h2><table><thead><tr><th>Dimension</th><th>PostgreSQL</th><th>MySQL (commonly InnoDB)</th></tr></thead><tbody>
+    <tr><td>Process model</td><td>Postmaster starts one backend process per connection; shared memory and WAL</td><td>Threaded server architecture with connection threads and a pluggable storage-engine boundary</td></tr>
+    <tr><td>Primary storage engine</td><td>Heap tables plus MVCC tuple versions and indexes</td><td>InnoDB clustered primary-key tables by default, with secondary indexes referencing the primary key</td></tr>
+    <tr><td>MVCC</td><td>Old/new tuple versions; vacuum and visibility/freezing are core operations</td><td>Undo logs serve older versions; purge and buffer pool behavior are core</td></tr>
+    <tr><td>Extensibility</td><td>Procedural languages, data types, operators, access methods, hooks, rich extensions</td><td>Components/plugins, UDFs, generated components; less general type/operator extension model</td></tr>
+    <tr><td>Object namespace</td><td>Database → schema → object</td><td>Schema/database terminology is effectively a namespace; tables can be qualified by database</td></tr>
+  </tbody></table><h3>Why primary-key choice differs</h3><p>In InnoDB, the primary key orders the clustered table and is included in secondary indexes. A wide or random primary key therefore increases table/index size and random-write behavior. PostgreSQL heap pages separate row location from a b-tree primary key, although primary-key write order still affects index locality.</p><pre><code>MySQL InnoDB design question:
+  Is the primary key narrow, stable, and monotonic enough
+  to appear in every secondary index?
+
+PostgreSQL design question:
+  How do heap updates, HOT eligibility, vacuum, and bloat
+  affect the chosen indexed/update-heavy table?</code></pre></section>
+
+  <section class="lesson" id="sql-differences"><h2>2. SQL dialect and type differences</h2><table><thead><tr><th>Concept</th><th>PostgreSQL</th><th>MySQL</th></tr></thead><tbody>
+    <tr><td>Strings</td><td><code>'text'</code>; identifier names use double quotes</td><td>Quote/ANSI mode behavior matters; default <code>'</code> strings and backticks for identifiers</td></tr>
+    <tr><td>Boolean</td><td>Real <code>BOOLEAN</code></td><td>Commonly mapped to <code>TINYINT(1)</code>; JSON/SQL behavior depends on type/context</td></tr>
+    <tr><td>Auto ID</td><td><code>IDENTITY</code>, <code>GENERATED</code>, or <code>SERIAL</code> (identity preferred for standard intent)</td><td><code>AUTO_INCREMENT</code>, often tied to primary-key/engine behavior</td></tr>
+    <tr><td>Upsert</td><td><code>INSERT ... ON CONFLICT ... DO UPDATE</code></td><td><code>INSERT ... ON DUPLICATE KEY UPDATE</code></td></tr>
+    <tr><td>JSON</td><td><code>jsonb</code> binary JSON, operators, containment, strong indexing</td><td>Native JSON storage and functions; implementation and index behavior differ by version</td></tr>
+    <tr><td>Array/range/network/geometric types</td><td>Rich native types and index support</td><td>Generally normalize, JSON encode, or use specialized types/extensions</td></tr>
+    <tr><td>Window/CTE</td><td>Long-established CTE and window features; recursive CTE with standard-like syntax</td><td>Supported in current versions; optimizer capabilities and CTE materialization vary by release</td></tr>
+    <tr><td>Case and identifiers</td><td>Unquoted identifiers fold to lower case</td><td>Identifier case behavior may depend on OS and configuration</td></tr>
+  </tbody></table>
+  <pre><code>PostgreSQL:
+INSERT INTO events(id, payload)
+VALUES (101, '{"kind":"login"}')
+ON CONFLICT (id) DO UPDATE
+SET payload = EXCLUDED.payload;
+
+MySQL:
+INSERT INTO events(id, payload)
+VALUES (101, '{"kind":"login"}')
+ON DUPLICATE KEY UPDATE
+payload = VALUES(payload); -- newer syntax may recommend alternative forms</code></pre><div class="callout"><strong>SQL mode matters in MySQL</strong>Do not ignore <code>sql_mode</code>. Strict modes, date/zero behavior, identifier quote mode, and migration defaults can determine whether invalid input is rejected or silently altered.</div></section>
+
+  <section class="lesson" id="constraints"><h2>3. Constraints, defaults, and collation</h2><p>Both databases support primary keys, foreign keys, unique and check constraints in modern versions, but DDL semantics, deferrability, index creation, collation, and online operation differ.</p><table><thead><tr><th>Concern</th><th>PostgreSQL</th><th>MySQL</th></tr></thead><tbody>
+    <tr><td>Constraint deferral</td><td>Foreign keys and some unique behavior can be deferrable</td><td>Constraint enforcement is generally immediate; design migrations accordingly</td></tr>
+    <tr><td>Functional/expression index</td><td>Mature expression indexes</td><td>Functional indexes are represented through hidden generated values in many versions</td></tr>
+    <tr><td>Collation</td><td>Database/column/collation behavior and ICU collations; collation changes can affect indexes</td><td>Character set and collation hierarchy is central; accent/case/padding semantics depend on collation</td></tr>
+    <tr><td>Identifier/object limit</td><td>Generally 63-byte identifier default</td><td>Engine/version/file and naming restrictions</td></tr>
+  </tbody></table><p>Never compare “uniqueness” without the actual collation and padding/normalization rules. <code>A</code>, <code>a</code>, accented forms, trailing spaces, and Unicode equivalents may be equal or different.</p></section>
+
+  <section class="lesson" id="indexes"><h2>4. Indexing and query planning</h2><h3>PostgreSQL</h3><ul><li>B-tree for ordered/equality lookup; GIN for multi-valued/search/JSON; GiST for geometric/range/custom search; BRIN for physically correlated large data; hash for equality-specific cases.</li><li><code>INCLUDE</code> columns support covering patterns without becoming key columns.</li><li>Partial indexes lower write/storage cost for stable subsets.</li><li>Statistics, extended statistics, planner cost, expression indexes, and analyze/vacuum state affect plans.</li><li>Inspect <code>EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS)</code> for actual row/time/cache/write evidence.</li></ul><h3>MySQL/InnoDB</h3><ul><li>Secondary indexes store the secondary key plus the primary key, so primary-key width matters.</li><li>Composite index leftmost prefix/order determines usefulness.</li><li>Covering secondary indexes reduce clustered-record lookup when all selected/filter columns are present.</li><li>Invisible indexes can test removal in some workflows without dropping immediately.</li><li>Use <code>EXPLAIN ANALYZE</code>, optimizer trace, status variables, and <code>performance_schema</code> where supported.</li></ul><div class="example"><strong>Same requirement, different physical review</strong>A tenant/time query may need an index in both engines, but MySQL's review must include clustered primary-key width and secondary key suffix behavior, while PostgreSQL's review must include heap access, visibility map/index-only scan, bloat, and vacuum.</div></section>
+
+  <section class="lesson" id="json"><h2>5. JSON and hybrid relational data</h2><pre><code>-- PostgreSQL jsonb
+CREATE TABLE events (
+  id BIGINT PRIMARY KEY,
+  payload JSONB NOT NULL
+);
+CREATE INDEX events_payload_gin ON events USING GIN (payload);
+SELECT * FROM events
+WHERE payload @&gt; '{"kind":"login"}';
+
+-- MySQL
+SELECT * FROM events
+WHERE JSON_EXTRACT(payload, '$.kind') = 'login';
+-- Consider a generated column plus an index for a frequent path.</code></pre><p>JSON is useful for sparse, evolving metadata and opaque external documents. It is not a substitute for relational keys, constraints, ownership, or stable access paths. Extract and index frequently queried attributes or relationalize them when they become authoritative.</p></section>
+
+  <section class="lesson" id="concurrency"><h2>6. Transactions, locking, and MVCC operations</h2><table><thead><tr><th>Topic</th><th>PostgreSQL</th><th>MySQL/InnoDB</th></tr></thead><tbody>
+    <tr><td>Default application isolation</td><td>READ COMMITTED</td><td>REPEATABLE READ under InnoDB by default in many configurations</td></tr>
+    <tr><td>Old version lifecycle</td><td>Tuple versions, vacuum, autovacuum, freezing, bloat</td><td>Undo logs and purge history; long snapshots/transactions retain old undo</td></tr>
+    <tr><td>Gap/next-key locks</td><td>Serializable predicate/index detection can protect schedules; no identical lock naming</td><td>Range/gap next-key locks under some isolation levels protect phantom inserts</td></tr>
+    <tr><td>Deadlock handling</td><td>Detector aborts one transaction; client handles retry</td><td>Detector/victim selects transaction; client handles retry</td></tr>
+    <tr><td>DDL transactionality</td><td>Most DDL is transactional and rollback-capable</td><td>Many DDL statements cause implicit commit; migration tooling must not rely on SQL rollback around them</td></tr>
+  </tbody></table><p>The default isolation level is not a universal contract: inspect the connection/session, framework, and migration behavior. Long reads can delay cleanup in both engines; long writes lock and log more, block DDL, and delay failover/read-replica freshness.</p></section>
+
+  <section class="lesson" id="replication"><h2>7. Replication, high availability, and backup</h2><h3>PostgreSQL</h3><ul><li>Physical WAL streaming replication gives binary-compatible replicas; logical decoding/replication can replicate selected data and support cross-version or heterogeneous integration with constraints.</li><li>Replication slots preserve WAL for consumers; a stalled slot can fill disk and stop the primary.</li><li>Tools or managed services handle leader election, fencing, DNS, and failover; PostgreSQL itself does not automatically choose an application-visible leader.</li><li>Base backups plus continuous WAL archiving enable point-in-time restore.</li></ul><h3>MySQL/InnoDB</h3><ul><li>Binary log row/mixed/statement formats and GTID simplify replication identity and failover in supported topologies.</li><li>Group Replication/InnoDB Cluster, orchestrators, routers, or cloud managed services add failover and routing.</li><li>Replica lag, parallel apply, DDL, filtering, and durability settings must be tested together.</li><li>Backup strategies include physical hot backup, logical dump, snapshot plus binlog, and managed PITR.</li></ul><p>For either engine, a promoted replica must be fenced from the old primary, clients must retry safely, and restored backups must be tested. “Synchronous” durability and application commit acknowledgement depend on exact settings and failure model.</p></section>
+
+  <section class="lesson" id="operations"><h2>8. PostgreSQL and MySQL operations</h2><table><thead><tr><th>Operational topic</th><th>PostgreSQL focus</th><th>MySQL focus</th></tr></thead><tbody>
+    <tr><td>Maintenance</td><td>Autovacuum, analyze, vacuum freeze, bloat, transaction ID age, WAL</td><td>Undo purge, redo/binlog, table/optimize behavior, buffer pool, statistics</td></tr>
+    <tr><td>Connection pressure</td><td>One backend/process per connection; pooler such as PgBouncer</td><td>Thread/connection handling; pooling, sleeping connection, max connection memory</td></tr>
+    <tr><td>Partitioning</td><td>Native declarative partitioning plus extension patterns</td><td>Native partition types/limits; partition pruning and maintenance vary</td></tr>
+    <tr><td>Extensions/ecosystem</td><td>PostGIS, pg_stat_statements, logical tools, event triggers, extension lifecycle</td><td>Native spatial/JSON/features, plugins/components, router/cluster ecosystem</td></tr>
+    <tr><td>Configuration</td><td><code>postgresql.conf</code>, HBA, session settings, extension versions</td><td>Option files, SQL mode, engine variables, global/session scope, persistent settings</td></tr>
+  </tbody></table><h3>Security</h3><p>Use TLS, managed identities or short-lived credentials, role/group hierarchy, object/schema/database grants, audit logging, and restricted superuser/admin capability. Review PostgreSQL <code>pg_hba.conf</code> and MySQL account host parts/privileges as actual connection authorization—not documentation-only controls.</p></section>
+
+  <section class="lesson" id="migration"><h2>9. Choosing and migrating between PostgreSQL and MySQL</h2><table><thead><tr><th>Choose PostgreSQL when</th><th>Choose MySQL/InnoDB when</th></tr></thead><tbody><tr><td>Advanced SQL/types, PostGIS, rich extension ecosystem, complex constraints, JSONB query/index depth</td><td>Team/managed platform standardizes it, InnoDB and MySQL tooling fit, replication/cluster pattern is well understood</td></tr><tr><td>Transactional DDL and flexible schema/function/language extension support are valuable</td><td>Operational staff has strong MySQL capacity, router, Group Replication, binlog, and version-specific expertise</td></tr><tr><td>Workloads benefit from parallel query, diverse index methods, and optimizer statistics ecosystem</td><td>A narrow, efficient OLTP design aligns with clustered primary-key and secondary-index tradeoffs</td></tr></tbody></table>
+    <h3>Migration steps</h3><ol><li>Inventory data types, collations, auto IDs, defaults, generated columns, enums, arrays, JSON, functions, triggers, locks, and DDL transaction assumptions.</li><li>Translate SQL semantically and test NULL, date/time, case/collation, Unicode, numeric, boolean, upsert, pagination, and error behavior.</li><li>Rebuild access paths from queries; do not copy every index mechanically.</li><li>Use CDC or dual-write with explicit reconciliation for controlled cutover.</li><li>Load-test the target engine's real maintenance, connection, lag, and failover behavior.</li><li>Define reverse path: continue CDC, retain old source read-only, validate cutover, and set irreversible point.</li></ol>
+    <div class="exercise"><strong>Platform capstone</strong>Port an order system from MySQL to PostgreSQL, or reverse. Produce a feature/dialect matrix, type/collation mapping, index redesign, sequence/identity plan, transaction and DDL rollout, CDC/reconciliation method, performance baseline, backup/restore test, and cutover/rollback runbook.</div>
+  </section>
+
+  <section class="lesson" id="sources"><h2>Further reading</h2><ul><li><a href="https://www.postgresql.org/docs/" target="_blank" rel="noreferrer">PostgreSQL documentation</a></li><li><a href="https://dev.mysql.com/doc/refman/" target="_blank" rel="noreferrer">MySQL Reference Manual</a></li><li><a href="https://dev.mysql.com/doc/refman/en/innodb-storage-engine.html" target="_blank" rel="noreferrer">InnoDB Storage Engine</a></li><li><a href="https://pgbouncer.github.io/" target="_blank" rel="noreferrer">PgBouncer</a></li></ul></section>
+  <div class="lesson-footer"><a class="lesson-link" href="sql-301-advanced-handbook.html">← SQL 301</a><a class="lesson-link" href="mssql-handbook.html">Continue: SQL Server →</a></div><footer class="site-footer">Database learning path · PostgreSQL &amp; MySQL · Updated 2026-11-30</footer>
+</main></body></html>

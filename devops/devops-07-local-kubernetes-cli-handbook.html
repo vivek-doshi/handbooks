@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Intermediate: local clusters with minikube, kind and k3d, image workflows, contexts, and a Docker and kubectl command playbook for daily operations.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Advanced local Kubernetes and CLI practice: minikube/kind/k3d, image flow, context and RBAC safety, version skew, evidence capture, dry runs, and incident operations.">
   <title>07. Local Kubernetes and the daily CLI | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">07 / 14 · Intermediate</span>
+    <span class="path-progress">07 / 14 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-06-networking-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-08-github-actions-cicd-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 07 · Intermediate · Practice safely on your laptop and master Docker and kubectl operations</div>
+      <div class="eyebrow">Step 07 · Advanced · Safe operational fluency from laptop to production</div>
       <h1>Local Kubernetes and the daily CLI</h1>
       <p class="lede">A local cluster lets you apply Steps 05 and 06 with zero cloud cost, and a disciplined command routine turns that practice into fast, safe operations. This step covers both.</p>
       <div class="hero-meta"><span class="badge">minikube</span><span class="badge">kind and k3d</span><span class="badge">Contexts</span><span class="badge">kubectl routines</span><span class="badge">Cleanup</span></div>
@@ -80,15 +80,58 @@
 <p>Cleanup of stuck or failed objects: delete failed pods with <code>kubectl delete pod --field-selector=status.phase==Failed -A</code>; for stuck Terminating pods find the finalizer first rather than force-deleting blindly.</p>
 <div class="exercise"><strong>Practice</strong>Start a kind or minikube cluster, deploy an app, load a locally built image, expose it, break the readiness probe, and use only the commands above to find and fix it.</div>
     </section>
+    <section class="lesson" id="expert-cli">
+      <h2>6. Expert CLI Operations: Preflight, Blast-Radius Control, and Evidence</h2>
+      <p>Command fluency becomes production judgment when it includes preflight validation, explicit context, dry runs, bounded scope, evidence capture, and recovery. Avoid operating by copying a command whose account, resource version, and target cluster are unknown.</p>
+      <table><thead><tr><th>Operation</th><th>Preflight</th><th>Safe Execution</th><th>Post-check</th></tr></thead><tbody>
+        <tr><td>Apply change</td><td>Context, server, namespace, diff, schema, owner</td><td>Server-side dry run, reviewed manifest, bounded rollout</td><td>Rollout, events, traffic, SLO, and source-of-truth convergence</td></tr>
+        <tr><td>Drain or restart</td><td>PDB, capacity, replicas, disruption, active jobs</td><td>One node, cordon, bounded deadline, explicit abort</td><td>Rebalanced pods, capacity margin, no stuck eviction</td></tr>
+        <tr><td>Emergency edit</td><td>Incident role, change ticket, current diff, rollback object</td><td>Prefer revert; shortest-lived command and audited access</td><td>Reconcile back to Git and preserve incident evidence</td></tr>
+      </tbody></table>
+      <h3>Shell Safety Pattern</h3>
+      <pre><code>kubectl config current-context
+kubectl cluster-info
+kubectl diff -f deployment.yaml
+kubectl apply --dry-run=server -f deployment.yaml
+kubectl rollout status deployment/api --timeout=5m
+kubectl get events --sort-by=.metadata.creationTimestamp | tail -20</code></pre>
+      <p>Automate repeatable diagnostics, but never turn a collection script into a broad mutation script without approval and explicit selectors.</p>
+      <div class="exercise"><strong>Expert exercise</strong>Build an incident toolkit for an unavailable Docker or Kubernetes service. Include context locks, read-only first steps, evidence capture, permission-aware escalation, a one-command rollback guardrail, and a test proving it never targets the wrong cluster.</div>
+    </section>
+    <section class="lesson" id="standards-cli">
+      <h2>7. CLI Governance: Reproducible Evidence, Not Tribal Commands</h2>
+      <p>There is no universal “safe kubectl standard,” so convert Kubernetes authorization, API stability, and organizational change policy into an operational contract. Commands should be reviewable, context-bound, minimally privileged, and repeatable.</p>
+      <table><thead><tr><th>Control</th><th>Implementation</th><th>Evidence</th></tr></thead><tbody>
+        <tr><td>Version compatibility</td><td>Pin kubectl/client tools to an approved skew and record cluster capability</td><td><code>kubectl version</code>, tool manifest, and API discovery</td></tr>
+        <tr><td>Authorization</td><td>Namespaced least privilege, short-lived kubeconfig/SSO, audited impersonation for break-glass</td><td>RBAC review and <code>auth can-i</code> matrix</td></tr>
+        <tr><td>Change integrity</td><td>Read-only diagnosis, server dry-run, diff, explicit selectors, reviewed source-of-truth change</td><td>Saved command transcript, diff, rollout and post-check</td></tr>
+        <tr><td>Finalizers and deletion</td><td>Understand owner/controller; never force-delete broad resources</td><td>Controller event/log and recovery procedure</td></tr>
+        <tr><td>Data access</td><td>Do not place secrets or full sensitive logs in tickets or shared terminal captures</td><td>Redaction and access-control check</td></tr>
+      </tbody></table>
+      <h3>Production command template</h3>
+      <pre><code># 1. Confirm target
+kubectl config current-context
+# 2. State intent, owner, change, and abort condition
+# 3. Capture read-only state
+kubectl get,describe,events,logs with explicit namespace/selector
+# 4. Diff and server-side validation
+kubectl diff ...
+kubectl apply --dry-run=server ...
+# 5. Apply only the approved object
+# 6. Verify health, SLO, events, and reconciliation
+# 7. Commit the real fix to Git and remove emergency drift</code></pre>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://kubernetes.io/releases/version-skew-policy/" target="_blank" rel="noreferrer">Kubernetes Version Skew Policy</a> — supported component and client compatibility.</li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/" target="_blank" rel="noreferrer">Kubernetes RBAC</a> — authorization model used for least-privilege CLI access.</li>
 <li><a href="https://minikube.sigs.k8s.io/docs/" target="_blank" rel="noreferrer">minikube docs</a> — drivers, add-ons, profiles.</li>
 <li><a href="https://kind.sigs.k8s.io/" target="_blank" rel="noreferrer">kind</a> — Kubernetes in Docker.</li>
 <li><a href="https://kubernetes.io/docs/reference/kubectl/quick-reference/" target="_blank" rel="noreferrer">kubectl quick reference</a> — official cheat sheet.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-06-networking-handbook.html">← Previous: Container and K8s Networking</a><a class="lesson-link" href="devops-08-github-actions-cicd-handbook.html">Next lesson: CI/CD with GitHub Actions →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

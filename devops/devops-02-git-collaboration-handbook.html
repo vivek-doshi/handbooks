@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Beginner refresher: Git workflows for teams, pull requests, protected branches, and safe ways to undo mistakes.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Intermediate Git collaboration: repository flow, protected branches, review governance, threat controls, provenance, and incident recovery.">
   <title>02. Git for team collaboration | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">02 / 14 · Beginner</span>
+    <span class="path-progress">02 / 14 · Intermediate</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-01-foundations-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-03-docker-containers-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 02 · Beginner · Branching, pull requests, and safe undo for shared repositories</div>
+      <div class="eyebrow">Step 02 · Intermediate · Repository governance, flow, and recovery</div>
       <h1>Git for team collaboration</h1>
       <p class="lede">Every DevOps practice starts from a repository. This refresher covers the Git habits that keep a team's history clean and its main branch always releasable.</p>
       <div class="hero-meta"><span class="badge">Branching</span><span class="badge">Pull requests</span><span class="badge">Safe undo</span><span class="badge">Protected main</span></div>
@@ -70,15 +70,43 @@ git fetch --prune &amp;&amp; git rebase origin/main   # stay current</code></pre
 <tr><td>Must force push your branch</td><td><code>git push --force-with-lease</code>, never on shared branches</td></tr></tbody></table>
 <div class="exercise"><strong>Practice</strong>In a scratch repo, make three commits, revert the middle one, then recover a deleted branch with <code>git reflog</code>.</div>
     </section>
+    <section class="lesson" id="expert-git">
+      <h2>5. Expert Repository Governance and Incident Recovery</h2>
+      <p>Repository controls are a production security boundary. Define who may change workflows, protected settings, release tags, CODEOWNERS, and dependency automation; then verify those assumptions when identities, teams, and automation credentials change.</p>
+      <table><thead><tr><th>Threat</th><th>Control</th><th>Verification</th></tr></thead><tbody>
+        <tr><td>Compromised contributor or token</td><td>Protected branches, least-privilege identity, OIDC, required reviews, signed-commit policy where justified</td><td>Simulate token misuse and audit who can bypass rules</td></tr>
+        <tr><td>Poisoned dependency update</td><td>Cooldown, provenance, review ownership, lockfile checks, staged automation</td><td>Run the update path in isolation and verify that no production credential is available</td></tr>
+        <tr><td>Release built from the wrong revision</td><td>Immutable source identifier and artifact-to-commit provenance</td><td>Trace a deployed digest through workflow, commit, reviews, and evidence</td></tr>
+        <tr><td>Emergency recovery</td><td>Revert-first runbook, protected bypass with expiry, audited break-glass identity</td><td>Quarterly recovery exercise including tag, config, and workflow rollback</td></tr>
+      </tbody></table>
+      <h3>Review Quality Under Load</h3>
+      <ul><li>Separate correctness, security, operability, and ownership evidence; avoid reviews where one pass signal means everything.</li><li>Keep pull requests reviewable and use feature flags for large cross-cutting changes.</li><li>Track review-queue age and rework, but do not optimize reviewers into shallow approval throughput.</li><li>Make generated files, dependency-lock behavior, and migration order visible in the review.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Design repository rules for 500 repositories and 50 teams. Include protected workflow ownership, emergency bypass, dependency automation, CODEOWNERS exceptions, provenance requirements, and a measured adoption/rollback plan.</div>
+    </section>
+    <section class="lesson" id="standards-git">
+      <h2>6. Source Control Standards, Evidence, and Integrity</h2>
+      <p>Apply source controls as a chain of custody: identity proves who proposed a change, review proves which policy was evaluated, and signed commits/tags plus workflow provenance help prove which revision and builder produced an artifact.</p>
+      <table><thead><tr><th>Reference</th><th>Practical implementation</th><th>Required caveat</th></tr></thead><tbody>
+        <tr><td>SLSA provenance</td><td>Bind source revision, build identity, inputs, and immutable digest in a signed attestation</td><td>A signature does not prove source correctness</td></tr>
+        <tr><td>OpenSSF Secure Source Code Management guidance / Scorecard</td><td>Protected branches, review, token restrictions, dependency update controls, CI hardening</td><td>Scorecard findings require contextual triage</td></tr>
+        <tr><td>NIST SSDF</td><td>Protect repositories, use checked-in security requirements, retain response and review evidence</td><td>Compliance is process- and evidence-dependent</td></tr>
+        <tr><td>Conventional Commits / SemVer</td><td>Make change intent machine-readable and release policy explicit</td><td>Commit syntax cannot guarantee actual compatibility</td></tr>
+      </tbody></table>
+      <h3>Provenance acceptance checks</h3>
+      <ul><li>Repository and branch/ref were protected at build time.</li><li>Artifact digest is linked to the exact source commit, not only a mutable tag.</li><li>Workflow version is independently reviewed; reusable workflow references are pinned.</li><li>Actor, approver, builder identity, and deployment identity are auditable and appropriately separated.</li><li>Revocation and incident handling cover leaked PATs, compromised SSH keys, signing keys, and malicious workflow changes.</li></ul>
+      <div class="example"><strong>Deep-dive practice</strong>Trace one production artifact backward to the protected commit, workflow revision, required checks, reviewers, dependencies, SBOM, provenance, registry digest, and deployment event. Repeat with a deliberately forged mutable tag and document why the control rejects it.</div>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://slsa.dev/spec/" target="_blank" rel="noreferrer">SLSA specifications</a> — provenance and supply-chain build levels.</li>
+<li><a href="https://openssf.org/" target="_blank" rel="noreferrer">OpenSSF</a> — open-source supply-chain security guidance and tooling.</li>
 <li><a href="https://git-scm.com/book/en/v2" target="_blank" rel="noreferrer">Pro Git</a> — the free reference book.</li>
 <li><a href="https://trunkbaseddevelopment.com/" target="_blank" rel="noreferrer">Trunk Based Development</a> — practices and rationale.</li>
 <li><a href="https://www.conventionalcommits.org/" target="_blank" rel="noreferrer">Conventional Commits</a> — commit message specification.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-01-foundations-handbook.html">← Previous: DevOps Foundations</a><a class="lesson-link" href="devops-03-docker-containers-handbook.html">Next lesson: Docker and Containers →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="handbook-version" content="v1">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Networking 301: advanced network design, BGP and traffic engineering, anycast, overlays, segmentation, QoS, MTU, TLS, resilience, capacity, observability, packet analysis, and incident response.">
+  <title>Networking 301: Advanced Design and Operations | Networking Learning Path</title>
+  <link rel="stylesheet" href="learning-path.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to lesson</a>
+  <header class="course-header">
+    <a class="brand" href="../index.html"><span>Networking Path</span> / Handbooks</a>
+    <span class="path-progress">301 / Advanced</span>
+    <nav class="course-nav"><a href="networking-202-infrastructure-handbook.html">← 202</a><a href="../index.html">All handbooks</a><a href="cloud-networking-handbook.html">Cloud networking →</a></nav>
+  </header>
+  <main class="course" id="main">
+    <section class="hero">
+      <div class="eyebrow">Networking 301 · Advanced · Architect, measure, and recover</div>
+      <h1>Advanced network design and operations</h1>
+      <p class="lede">Advanced networking is not memorizing more protocols. It is controlling failure domains, convergence, state, packet-path asymmetry, capacity, security boundaries, and operational evidence across multiple sites and platforms.</p>
+      <div class="hero-meta"><span class="badge">BGP policy</span><span class="badge">Resilience</span><span class="badge">Overlays</span><span class="badge">QoS</span><span class="badge">Packet analysis</span><span class="badge">Network SRE</span></div>
+    </section>
+
+    <section class="lesson" id="requirements">
+      <h2>1. Translate requirements into network invariants</h2>
+      <p>Start every design with measurable invariants: which endpoints must communicate, which must not, required data-plane latency and availability, loss/throughput tolerance, route convergence, MTU, cryptographic trust, address-family support, and restoration objective.</p>
+      <table>
+        <thead><tr><th>Requirement</th><th>Measurable statement</th><th>Verification</th></tr></thead>
+        <tbody>
+          <tr><td>Availability</td><td>Application connectivity remains during loss of any single edge, power domain, or region path</td><td>Planned failure test under representative peak traffic</td></tr>
+          <tr><td>Latency</td><td>p99 round-trip between tiers stays below 8 ms within a region</td><td>Continuous synthetic flow with percentile and path attribution</td></tr>
+          <tr><td>Recovery</td><td>Routing converges under 30 seconds; sessions recover or receive explicit failure within policy</td><td>BGP/IGP withdrawal and firewall-state test</td></tr>
+          <tr><td>Security</td><td>Only declared source/workload identities and ports cross zone boundaries</td><td>Positive and negative connectivity matrix tests</td></tr>
+          <tr><td>Capacity</td><td>Surviving links carry 2x forecast peak with 25% outage headroom</td><td>Traffic model and controlled saturation test</td></tr>
+        </tbody>
+      </table>
+      <p>Record assumptions that are likely to change: address ranges, partner routes, physical providers, encryption termination, stateful services, application retry behavior, and expected traffic asymmetry.</p>
+    </section>
+
+    <section class="lesson" id="bgp">
+      <h2>2. Advanced BGP operations and traffic engineering</h2>
+      <p>BGP path selection is influenced by local preference, AS path, origin type, MED, IGP cost to next hop, and additional tie-breaks. The policy should be explicit and symmetric where stateful devices or deterministic latency require it.</p>
+      <table>
+        <thead><tr><th>Control</th><th>Use</th><th>Risk</th></tr></thead>
+        <tbody>
+          <tr><td>Local preference</td><td>Prefer exit/entry path within an AS</td><td>May attract unexpected traffic if applied to broad communities</td></tr>
+          <tr><td>AS-path prepend</td><td>Influence inbound path preference</td><td>Other networks can override; can create longer recovery paths</td></tr>
+          <tr><td>MED / route metric</td><td>Suggest an entry point to a neighbor</td><td>Only comparable in controlled neighboring-AS contexts</td></tr>
+          <tr><td>Communities</td><td>Tag and propagate policy intent</td><td>Must be filtered and documented; providers interpret differently</td></tr>
+          <tr><td>Max-prefix</td><td>Protect a session from accidental route explosion</td><td>Incorrect limit can reset a valid session during growth</td></tr>
+        </tbody>
+      </table>
+      <h3>Defensive route policy</h3>
+      <ul>
+        <li>Reject RFC/private/default prefixes where not intentionally exchanged; validate origin and prefix ownership using RPKI where supported.</li>
+        <li>Apply explicit import/export filters to every edge.</li>
+        <li>Set AS-path length and total prefix limits.</li>
+        <li>Use BGP session authentication and protect control-plane resources.</li>
+        <li>Monitor advertised, received, active, filtered, and withdrawn route counts separately.</li>
+        <li>Test leak containment from a staging reflector or a vendor without risking production Internet policy.</li>
+      </ul>
+      <p>Route convergence alone does not prove application restoration. If traffic returns through a different firewall with no connection state, symmetric routing and session migration behavior must be intentional.</p>
+    </section>
+
+    <section class="lesson" id="resilience">
+      <h2>3. Redundancy, ECMP, anycast, and state</h2>
+      <p>Equal-Cost Multi-Path (ECMP) distributes flows across several routes. A hash normally selects a path by packet tuple and can re-hash when a member changes. It improves capacity but creates sensitivity to unequal capacities, path MTU, stateful devices, and flow stickiness.</p>
+      <h3>Anycast</h3>
+      <p>Anycast announces the same IP prefix from multiple locations. The Internet sends a client to the closest or best BGP-selected location. Anycast works well for DNS and stateless or sessionless services. Stateful TCP and UDP flows need routing stability, regional health, and withdrawal behavior that avoid moving established sessions unexpectedly.</p>
+      <table><thead><tr><th>Resilience mechanism</th><th>Good at</th><th>State concern</th></tr></thead><tbody>
+        <tr><td>Dual active links with ECMP</td><td>Bandwidth and link loss</td><td>Flow hashing and asymmetric device state</td></tr>
+        <tr><td>Active/standby firewall</td><td>Controlled state synchronization</td><td>Failover state sync, health and split brain</td></tr>
+        <tr><td>Dual active firewalls with dynamic routing</td><td>Capacity and faster path use</td><td>Return-path symmetry and session ownership</td></tr>
+        <tr><td>Anycast services</td><td>Internet locality and site loss</td><td>Route convergence and connection continuity</td></tr>
+      </tbody></table>
+      <div class="callout"><strong>Redundancy test</strong>A diagram with two links is not evidence. Disable each independent component under traffic, measure session interruption and reconvergence, then verify that operations can still reach the surviving equipment.</div>
+    </section>
+
+    <section class="lesson" id="overlays">
+      <h2>4. Tunnels and overlays: VXLAN, GRE, IPsec, and SD-WAN</h2>
+      <p>Overlays transport one network or service over another, usually by encapsulating packets. The underlay must provide stable reachability, adequate MTU, predictable latency, and its own control/monitoring.</p>
+      <table><thead><tr><th>Technology</th><th>Primary role</th><th>Critical design issue</th></tr></thead><tbody>
+        <tr><td>VXLAN</td><td>Extend Layer 2 segments as UDP-encapsulated traffic across an IP fabric</td><td>VTEP reachability, MTU, BUM traffic, EVPN control plane</td></tr>
+        <tr><td>GRE</td><td>Carry tunneled IP or routed protocols</td><td>No native encryption; MTU and path state</td></tr>
+        <tr><td>IPsec</td><td>Authenticate and encrypt routed site/host traffic</td><td>Policy vs route mode, IKE identity, rekey, MTU, overlap</td></tr>
+        <tr><td>Wire-based / SD-WAN overlay</td><td>Select multiple WAN underlays by performance and policy</td><td>Path probing, brownout detection, NAT behavior, failback</td></tr>
+      </tbody></table>
+      <p>Overlay endpoint MTU must account for encapsulation bytes. If the underlay MTU is 1500 bytes and the overlay adds 50 bytes, inner packets may need an MTU of 1450 or the network must signal/forward ICMP accurately. Blind ICMP filtering causes large-packet black holes.</p>
+    </section>
+
+    <section class="lesson" id="performance">
+      <h2>5. TCP performance, MTU, QoS, and buffer behavior</h2>
+      <p>Throughput is constrained by the smallest of application rate, sender/receiver windows, congestion control, path bandwidth, packet loss, RTT, and queueing. The classic bandwidth-delay product (BDP) estimates the amount of in-flight data required to fill a path: <code>bandwidth × RTT</code>.</p>
+      <pre><code>Example:
+  Path: 1 Gbit/s
+  RTT: 80 ms
+  BDP: 1,000,000,000 bits/s × 0.08 s = 80,000,000 bits = 10 MB
+
+If effective receive/send windows are smaller, the connection
+cannot continuously fill the path even if no packet is lost.</code></pre>
+      <h3>QoS</h3>
+      <p>Quality of Service classifies and schedules traffic. It cannot create bandwidth, and it works only where congestion is enforced consistently. Prioritize voice/control traffic based on business policy, shape or police egress to the real provider rate, and protect critical queues from starvation.</p>
+      <h3>Buffers</h3>
+      <ul><li>Too little buffer drops bursts and reduces throughput.</li><li>Excessively deep buffers delay congestion feedback and create bufferbloat.</li><li>Measure queue delay and drops; do not infer health from link utilization alone.</li><li>Active queue management may be preferable to indiscriminate over-buffering.</li></ul>
+    </section>
+
+    <section class="lesson" id="security-advanced">
+      <h2>6. Zero-trust segmentation and encrypted transport</h2>
+      <p>Network reachability is not authorization. Identity-aware controls should answer who/what is making the request, which workload or resource is targeted, what action is requested, and whether the device/workload is in an accepted security state.</p>
+      <table><thead><tr><th>Control</th><th>Strength</th><th>Limitation</th></tr></thead><tbody>
+        <tr><td>Subnet/firewall rule</td><td>Simple coarse network containment</td><td>All workloads in a subnet may share the same implicit trust</td></tr>
+        <tr><td>Microsegmentation</td><td>Explicit workload/application flow policy</td><td>Policy scale and dependency discovery can be complex</td></tr>
+        <tr><td>mTLS</td><td>Authenticated encrypted service identities</td><td>Certificate issuance/rotation/revocation and proxy mode must be reliable</td></tr>
+        <tr><td>Private endpoint</td><td>Removes public data-plane exposure</td><td>DNS, route, identity, and service policy still matter</td></tr>
+      </tbody></table>
+      <p>TLS validation must verify the expected service name, trust chain, validity, and revocation/rotation policy. Pinning and custom roots increase control but can make rotation and incident recovery brittle; adopt only when the threat model supports them.</p>
+    </section>
+
+    <section class="lesson" id="observability">
+      <h2>7. Network observability and packet analysis</h2>
+      <p>Instrument the control plane, data plane, and application path. A useful network dashboard correlates:</p>
+      <ul><li>Route and neighbor state, convergence, prefix churn, packet loss, and next-hop health.</li><li>Interface utilization, errors, drops, queue depth, retransmits, and duplex/MTU mismatch.</li><li>Flow volume, connection setup, NAT port use, DNS latency/error, TLS handshake, and denied policy events.</li><li>Latency by source/destination region, application, and path, not only a global average.</li><li>Configuration revision, last change, controller status, and relevant deployment identities.</li></ul>
+      <h3>Packet capture as evidence</h3>
+      <pre><code>Client: SYN  →  server
+Server:        SYN-ACK  → client
+Client: ACK  → server
+
+If capture sees SYN repeated:
+  investigate return route, firewall, server listener, upstream loss.
+If SYN and SYN-ACK appear but client stalls:
+  investigate client processing, TLS, firewall sequence, or proxy.
+If TLS handshake starts but application fails:
+  inspect ALPN/SNI/cert trust, then application response.</code></pre>
+      <p>Capture at the narrowest approved point and protect sensitive packet contents. A capture on one side proves what that side observed, not necessarily what reached the remote endpoint.</p>
+    </section>
+
+    <section class="lesson" id="incident">
+      <h2>8. Expert incident response</h2>
+      <ol>
+        <li><strong>Scope:</strong> identify affected source groups, destinations, protocols, regions, and onset.</li>
+        <li><strong>Protect the control plane:</strong> pause broad changes and preserve route/config/controller evidence.</li>
+        <li><strong>Find the last good hop:</strong> compare path, route, neighbor, policy, DNS, NAT state, and TLS data.</li>
+        <li><strong>Use parallel checks:</strong> control plane may look healthy while data plane is blackholing; packet capture and synthetic flow expose this.</li>
+        <li><strong>Mitigate minimally:</strong> withdraw a bad path, shift traffic, disable one policy, or fail over a known-good component.</li>
+        <li><strong>Verify recovery:</strong> test all critical flow classes and regions; avoid declaring recovery from one green ping.</li>
+        <li><strong>Correct and prevent:</strong> identify automation, monitoring, policy, capacity, or architecture gap; assign measurable follow-up.</li>
+      </ol>
+      <div class="exercise"><strong>Advanced capstone</strong>Design two regions connected to a data center over dual independent carriers. Include BGP exit policy, route filtering, ECMP and stateful firewall handling, IPsec/DNS failover, MTU, DDoS, address plan, capacity after one failure, monitoring, and a game day that removes each carrier, firewall, and DNS authority independently.</div>
+    </section>
+
+    <section class="lesson" id="sources">
+      <h2>Further reading</h2>
+      <ul>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc8201" target="_blank" rel="noreferrer">RFC 8201: Path MTU Discovery for IPv6</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noreferrer">RFC 8446: Transport Layer Security 1.3</a></li>
+        <li><a href="https://datatracker.ietf.org/doc/html/rfc4271" target="_blank" rel="noreferrer">RFC 4271: BGP-4</a></li>
+        <li><a href="https://datatracker.ietf.org/doc/html/rfc7348" target="_blank" rel="noreferrer">RFC 7348: VXLAN</a></li>
+        <li><a href="https://standards.ieee.org/ieee/802.1Q/10323/" target="_blank" rel="noreferrer">IEEE 802.1Q VLAN specification</a></li>
+      </ul>
+    </section>
+    <div class="lesson-footer"><a class="lesson-link" href="networking-202-infrastructure-handbook.html">← Networking 202</a><a class="lesson-link" href="cloud-networking-handbook.html">Continue: Cloud networking →</a></div>
+    <footer class="site-footer">Networking learning path · 301 · Updated 2026-11-30</footer>
+  </main>
+</body>
+</html>

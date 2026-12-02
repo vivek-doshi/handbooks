@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="handbook-version" content="v1">
-<meta name="last-updated" content="2026-05-25">
+<meta name="handbook-version" content="v2">
+<meta name="last-updated" content="2026-11-30">
 <title>Python 201 — Advanced Internals Handbook</title>
 <meta name="description" content="Comprehensive handbook on Python 201 — Advanced Internals. Covers core concepts, architecture, implementation patterns, best practices, and practical examp...">
 <meta name="keywords" content="handbook, guide, tutorial, best practices, reference, developer, python, 201, advanced, internals">
@@ -753,8 +753,8 @@ td:first-child {
 </style>
 </head>
 <body>
-<div hidden data-handbook-signature="v1|2026-05-25"></div>
-<div class="handbook-version-chip">V1</div>
+<div hidden data-handbook-signature="v2|2026-11-30"></div>
+<div class="handbook-version-chip">V2</div>
 
 <div class="floating-actions">
   <a class="floating-link" href="../index.html" aria-label="Back to handbooks index" title="Back to handbooks index">
@@ -771,8 +771,8 @@ td:first-child {
   <div class="topbar-logo"><span>handbook /</span> Python 201</div>
   <span class="topbar-badge">Advanced Internals</span>
   <div class="topbar-right">
-    <span class="topbar-tag">Python 3.12+</span>
-    <span class="topbar-tag">// series 7 of 8</span>
+    <span class="topbar-tag">Python 3.14 aware</span>
+    <span class="topbar-tag">Core 2 / 3</span>
   </div>
 </header>
 
@@ -2446,10 +2446,56 @@ fut.add_done_callback(<span class="fn">cb</span>) <span class="cm"># cb(future) 
       </div>
     </section>
 
+    <section class="section" id="engineering-201">
+      <div class="section-header"><span class="section-num">14</span><h2>Python 201 as an Engineering Discipline</h2></div>
+      <p>At this level, Python knowledge means more than syntax. The engineer can model invariants with types, build clean interfaces, reason about concurrency, test behavior, operate a package, and diagnose failures from evidence.</p>
+      <h3>Typing and runtime boundaries</h3>
+      <table><thead><tr><th>Concern</th><th>Correct practice</th><th>Failure avoided</th></tr></thead><tbody>
+        <tr><td>External JSON/HTTP/event</td><td>Validate at the boundary with a schema, then use a typed domain value</td><td>Optional/unknown values leak deep into the system</td></tr>
+        <tr><td>Protocols</td><td>Describe behavior needed by a consumer</td><td>Inheritance is used only to satisfy a type system</td></tr>
+        <tr><td>Generics</td><td>Preserve relationship between inputs and outputs</td><td><code>Any</code> erases useful guarantees</td></tr>
+        <tr><td>Dataclasses</td><td>Use slots/frozen where invariants permit; validate required construction rules</td><td>Mutable pseudo-records change unexpectedly</td></tr>
+        <tr><td>Type aliases</td><td>Give complex domain types names; use PEP 695 syntax where supported</td><td>Copy-pasted annotations hide semantic meaning</td></tr>
+      </tbody></table>
+      <h3>Protocols, generics, and validation</h3>
+      <div class="code-block"><pre><code>from collections.abc import Protocol, Sequence
+from typing import TypeVar
+
+T = TypeVar("T")
+
+class Renderer(Protocol):
+    def render(self, item: object) -> str: ...
+
+def first_nonempty[T](items: Sequence[T]) -> T | None:
+    return items[0] if items else None</code></pre></div>
+      <h3>Concurrency selection contract</h3>
+      <table><thead><tr><th>Workload</th><th>Preferred model</th><th>Required controls</th></tr></thead><tbody>
+        <tr><td>Many network/file waits</td><td><code>asyncio</code>/AnyIO tasks</td><td>Timeout, cancellation, bounded concurrency, async-safe libraries</td></tr>
+        <tr><td>Blocking I/O library</td><td>Thread pool</td><td>Pool bound, thread-safe state, context propagation</td></tr>
+        <tr><td>CPU-bound pure Python</td><td>Processes or a measured JIT/free-threaded/extension option</td><td>Serialization/IPC cost, interpreter startup, deterministic shutdown</td></tr>
+        <tr><td>Native numerical library</td><td>Vectorized extension, possibly threads</td><td>Library thread configuration and GIL/native behavior</td></tr>
+      </tbody></table>
+      <h3>Testing pyramid for a Python service</h3><pre><code>unit:
+  pure decisions, invalid values, protocol behavior
+contract:
+  serialized schemas, DB/repository, HTTP/client compatibility
+integration:
+  actual process, migration, queue, cache, and timeouts
+performance:
+  representative distribution, p95/p99, memory, cold/warm
+property:
+  generated inputs assert algebraic/domain invariants
+end-to-end:
+  critical user path, deployed configuration, rollback signal</code></pre>
+      <h3>Package and release quality</h3><ul><li>Use a <code>src/</code> package, explicit public exports, typed signatures, and pyproject tool configuration.</li><li>Lock runtime dependencies and test multiple supported Python versions where relevant.</li><li>Keep lint, format, type, test, build, and package-install checks separate and reproducible.</li><li>Run tests against the built wheel, not only the source checkout, before publishing.</li><li>Document minimum Python, dependency policy, deprecation, and compatibility guarantees.</li></ul>
+      <div class="callout"><strong>201 capstone</strong>Build an async client for a rate-limited external API. Add typed domain models, protocol-based transport, bounded retries with jitter, cancellation, structured errors, property tests, contract tests, and a CI matrix. Measure thread, task, and connection-pool behavior under a dependency slowdown.</div>
+      <h3>Next paths</h3><p>Continue to <a href="python301_handbook.html">Python 301</a> for runtime/performance mastery. For web systems, branch to <a href="python-fastapi-handbook.html">FastAPI</a> and <a href="uvicorn-handbook.html">Uvicorn/ASGI</a> or to <a href="django-handbook.html">Django</a>. For exploratory/data work, use <a href="jupyter-handbook.html">Jupyter</a>.</p>
+    </section>
+
     <!-- Footer -->
     <div class="doc-footer">
       <span>Python 201 // Advanced Internals Handbook</span>
-      <span>Handbook Series · Vol 7 of 8</span>
+      <span>Core path · 2 / 3 · Updated 2026-11-30</span>
     </div>
 
   </main>

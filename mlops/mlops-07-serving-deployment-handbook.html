@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-27">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
   <meta name="description" content="Intermediate: batch, online, streaming and edge serving, packaging, KServe and other servers, release strategies (shadow, canary, A/B, bandits), autoscaling and optimisation.">
   <title>07. Model Serving and Deployment | MLOps Path</title>
   <link rel="stylesheet" href="learning-path.css">
@@ -66,11 +66,17 @@ spec:
     <section class="lesson" id="exercise">
       <h2>Practice</h2><div class="exercise"><strong>Practice</strong><ol><li>Containerise the example and load test it to find requests per second at p95 under 100 ms.</li><li>Run a shadow comparison between two model versions.</li></ol></div>
     </section>
+    <section class="lesson" id="modern-serving">
+      <h2>Modern model and LLM serving</h2><p>Serving design now spans ordinary predictive endpoints, multi-node foundation-model inference, multi-adapter LLM pools, asynchronous work, and edge deployments. Optimize the full request, not only model forward time.</p>
+      <table><thead><tr><th>Capability</th><th>Current design consideration</th><th>Measure</th></tr></thead><tbody><tr><td>Predictive API</td><td>Autoscale on queue/RPS/concurrency; serialize a typed contract; cold start and warm pool</td><td>p50/p95/p99, error, request batch size, model load and readiness</td></tr><tr><td>LLM streaming</td><td>Unified/continuous batching, chunked prefill, token budget, KV cache, cancellation</td><td>Time to first token, inter-token latency, output tokens/s, queue, KV saturation</td></tr><tr><td>LoRA/adapters</td><td>Shared base with bounded active adapters and cache/eviction policy</td><td>Adapter switch, memory, cache hit, per-tenant isolation</td></tr><tr><td>Multi-node LLM</td><td>Tensor/pipeline parallel topology, dedicated network, coordinated rollout, worker discovery</td><td>Interconnect, straggler, all-replica health, rebuild time</td></tr><tr><td>Disaggregated prefill/decode</td><td>Separate phase pools only when transfer and operational cost are justified</td><td>KV transfer, utilization, queue and end-to-end latency</td></tr></tbody></table>
+      <h3>KServe and vLLM evolution</h3><p>Current KServe releases add LLM-oriented inference services, multi-node execution, LeaderWorkerSet or KEDA-based scaling, local model/adapter caching, signed kernel/cache work, and canary traffic controls. vLLM V1 uses a unified scheduler with token budgeting, prefix caching, chunked prefill, speculative decoding, quantization, and multi-LoRA support. Use only the features validated against your model, accelerator, cluster version, and serving runtime.</p>
+      <h3>Release and fallback contract</h3><ul><li>Verify image, model/adapter digest, signature, configuration, tokenizer/chat template, and accelerator runtime.</li><li>Warm the model and run smoke/evaluation before receiving traffic.</li><li>Canary with user/task slice SLOs, safety/regression metrics, queue/cost bounds, and automatic stop.</li><li>Cancellation and deadline must release scheduler/KV/GPU work.</li><li>Fallback to a previous model or provider only if product, privacy, cost, and output semantics remain acceptable.</li></ul>
+    </section>
     <section class="lesson" id="sources">
-      <h2>Further reading</h2><ul class="reading-list"><li><a href="https://kserve.github.io/website/" target="_blank" rel="noreferrer">KServe</a> &mdash; inference on Kubernetes</li><li><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/" target="_blank" rel="noreferrer">Triton</a> &mdash; GPU serving</li><li><a href="https://docs.bentoml.com" target="_blank" rel="noreferrer">BentoML</a> &mdash; packaging and serving</li><li><a href="https://docs.vllm.ai" target="_blank" rel="noreferrer">vLLM</a> &mdash; LLM serving</li></ul>
+      <h2>Further reading</h2><ul class="reading-list"><li><a href="https://kserve.github.io/website/" target="_blank" rel="noreferrer">KServe</a> &mdash; Kubernetes model and LLM inference.</li><li><a href="https://docs.vllm.cc/" target="_blank" rel="noreferrer">vLLM</a> &mdash; continuous batching, prefix cache, quantization, multi-LoRA, and V1 scheduler.</li><li><a href="https://kserve.github.io/website/" target="_blank" rel="noreferrer">KServe</a> &mdash; inference on Kubernetes</li><li><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/" target="_blank" rel="noreferrer">Triton</a> &mdash; GPU serving</li><li><a href="https://docs.bentoml.com" target="_blank" rel="noreferrer">BentoML</a> &mdash; packaging and serving</li><li><a href="https://docs.vllm.ai" target="_blank" rel="noreferrer">vLLM</a> &mdash; LLM serving</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="mlops-06-features-data-quality-handbook.html">&larr; Previous: Features and Data Quality</a><a class="lesson-link" href="mlops-08-monitoring-drift-handbook.html">Next lesson: Monitoring and Drift &rarr;</a></div>
-    <footer class="site-footer">MLOps path &middot; Updated 2026-10-27 &middot; Models, prices and APIs change quickly; verify against official documentation and measure on your own data</footer>
+    <footer class="site-footer">MLOps path &middot; Updated 2026-11-30 &middot; Models, prices and APIs change quickly; verify against official documentation and measure on your own data</footer>
   </main>
 </body>
 </html>

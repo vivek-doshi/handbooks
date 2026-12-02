@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30"><meta name="description" content="CSS layout handbook covering box model, cascade, specificity, modern selectors, Flexbox axes, flex basis/grow/shrink, alignment, wrapping, intrinsic sizing, Grid, responsive design, accessibility, and practical patterns."><title>CSS Layout: Flexbox and Grid | Frontend Learning Path</title><link rel="stylesheet" href="learning-path.css"></head><body><a class="skip-link" href="#main">Skip</a>
+<header class="course-header"><a class="brand" href="../index.html"><span>Frontend Path</span> / Handbooks</a><span class="path-progress">CSS · Beginner to Intermediate</span><nav class="course-nav"><a href="../index.html">All</a><a href="tailwind-handbook.html">Tailwind →</a></nav></header>
+<main class="course" id="main"><section class="hero"><div class="eyebrow">CSS Layout · Flexbox · Grid · Responsive composition</div><h1>Layout from first principles</h1><p class="lede">Flexbox controls layout on one primary axis; Grid controls rows and columns together. Learn the box model, intrinsic sizing, the cascade, and axis behavior before memorizing utility classes or component layouts.</p><div class="hero-meta"><span class="badge">Box model</span><span class="badge">Cascade</span><span class="badge">Flexbox</span><span class="badge">Grid</span><span class="badge">Responsive</span></div></section>
+<section class="lesson" id="box"><h2>1. Box model and layout algorithms</h2><pre><code>* { box-sizing: border-box; }
+
+element width =
+  content + padding + border
+  depending on box-sizing
+
+display and layout:
+  block, inline, inline-block
+  flex, inline-flex
+  grid, inline-grid</code></pre><p>Browsers calculate a box using content, padding, border, margin, sizing constraints, containing block, formatting context, and layout algorithm. Overflow is not automatically repaired by flex or grid; <code>min-width</code>, intrinsic content, and wrapping must be understood.</p></section>
+<section class="lesson" id="cascade"><h2>2. Cascade, specificity, and modern CSS</h2><p>The cascade considers origin, importance, cascade layers, specificity, and source order. The strongest “fix” is often not a longer selector; it is a clearer component boundary, lower specificity, or explicit layer/order.</p><pre><code>@layer reset, base, components, utilities;
+
+@layer reset { * { box-sizing: border-box; } }
+@layer components { .card { padding: 1rem; } }
+@layer utilities { .p-4 { padding: 1rem; } }</code></pre><ul><li>Use semantic HTML and custom classes instead of fragile descendant chains.</li><li>Use <code>:has()</code>, <code>:is()</code>, and <code>:where()</code> deliberately; <code>:where()</code> has zero specificity.</li><li>Use custom properties for runtime theming and tokens, not for structural selector indirection.</li><li>Respect reduced motion, color contrast, forced colors, focus, and zoom.</li></ul></section>
+<section class="lesson" id="flex"><h2>3. Flexbox mental model</h2><p>A flex container arranges flex items along a <strong>main axis</strong> and a perpendicular <strong>cross axis</strong>. <code>flex-direction</code> determines the main axis; row is horizontal, column is vertical. <code>justify-content</code> distributes main-axis free space. <code>align-items</code> aligns items on the cross axis.</p><pre><code>.toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}</code></pre><table><thead><tr><th>Container property</th><th>Controls</th><th>Common trap</th></tr></thead><tbody><tr><td><code>flex-direction</code></td><td>Main axis</td><td>Assuming row when the container is column</td></tr><tr><td><code>flex-wrap</code></td><td>Whether items create new flex lines</td><td>Forcing no wrap then shrinking text/cards unpredictably</td></tr><tr><td><code>justify-content</code></td><td>Main-axis distribution</td><td>Expecting vertical alignment in a row</td></tr><tr><td><code>align-items</code></td><td>Cross-axis item alignment</td><td>Confusing it with align-content</td></tr><tr><td><code>align-content</code></td><td>Distribution of multiple flex lines</td><td>No effect for a single line</td></tr><tr><td><code>gap</code></td><td>Spacing between flex items/lines</td><td>Using child margins that remain at outer edges</td></tr></tbody></table></section>
+<section class="lesson" id="flex-items"><h2>4. <code>flex-grow</code>, <code>flex-shrink</code>, and <code>flex-basis</code></h2><p>Flex items first receive a hypothetical main size from <code>flex-basis</code> and sizing constraints. Positive free space is distributed by grow factors; negative free space is removed according to shrink factors and base size. <code>flex: 1</code> is commonly equivalent to <code>flex: 1 1 0%</code>.</p><pre><code>.sidebar { flex: 0 0 16rem; }
+.content { flex: 1 1 0; min-width: 0; }  /* prevent long content overflow */
+
+.card {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}</code></pre><div class="callout"><strong>Critical overflow rule</strong>A flex or grid child is often unable to shrink below its automatic minimum content size. Use <code>min-width: 0</code> on the shrinkable child and let the text/table/code use wrapping or intentional overflow.</div></section>
+<section class="lesson" id="patterns"><h2>5. Flexbox patterns</h2><table><thead><tr><th>Pattern</th><th>Implementation</th><th>Responsive behavior</th></tr></thead><tbody><tr><td>Navbar</td><td><code>display:flex; justify-content:space-between; align-items:center</code></td><td>At narrow width wrap or collapse into a disclosed menu</td></tr><tr><td>Card row</td><td><code>flex-wrap:wrap; flex-basis/min-width</code></td><td>Cards grow/reflow without absolute sizing</td></tr><tr><td>Sidebar/content</td><td>Fixed/flexible basis; content <code>min-width:0</code></td><td>Stack at a container breakpoint</td></tr><tr><td>Sticky footer</td><td>Page column; main <code>flex:1</code></td><td>Works with natural content, not fixed page height</td></tr><tr><td>Equal toolbar icons</td><td>Items with stable size; group flexible gap</td><td>Preserve touch target and allow wrapping</td></tr></tbody></table></section>
+<section class="lesson" id="grid"><h2>6. When to use Grid</h2><p>Use Grid for two-dimensional row/column relationships: dashboards, forms, galleries, page shells, and aligned component internals. A grid track is not a flex item count; it is an explicit or implicit row/column system.</p><pre><code>.layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+}</code></pre><p><code>minmax(0, 1fr)</code> is useful for preventing a flexible track from respecting a child's large min-content size. Prefer semantic/grid areas for page structure and auto-fit/minmax for repeated cards.</p></section>
+<section class="lesson" id="responsive"><h2>7. Responsive design, containers, and accessibility</h2><ul><li>Start from content constraints, not a list of arbitrary device widths.</li><li>Use fluid type/spacing carefully: <code>clamp()</code> with min/max and readable line length.</li><li>Use container queries for component-driven breakpoints when a component appears in different contexts.</li><li>Prefer wrapping and intrinsic layouts over breakpoint proliferation.</li><li>Keyboard focus, source order, DOM reading order, and visual order should remain coherent. Avoid CSS reordering that disconnects meaning.</li><li>Respect zoom and 200% text; fixed heights on cards/navigation can clip content.</li></ul></section>
+<section class="lesson" id="debug"><h2>8. Debugging layout</h2><ol><li>Identify the formatting context: normal flow, flex, grid, or positioned.</li><li>Inspect the containing block and computed main/cross axis.</li><li>Check content, padding/border, min/max size, basis, wrap, and overflow.</li><li>Compare the browser box with computed flex/grid values.</li><li>Temporarily add outlines, not production <code>overflow:hidden</code>.</li><li>Verify at narrow/wide, zoom, long text/localization, and empty/oversized data.</li></ol><div class="exercise"><strong>Layout capstone</strong>Build a responsive page with header, collapsible navigation, sidebar, flexible article, cards, and footer. Implement with Flexbox where one-dimensional, Grid where two-dimensional, and prove at 320 px, 200% zoom, long translated labels, empty state, and oversized code/table content.</div></section>
+<section class="lesson" id="reading"><h2>Further reading</h2><ul><li><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout" target="_blank">MDN Flexbox</a></li><li><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout" target="_blank">MDN Grid</a></li><li><a href="https://web.dev/learn/css/" target="_blank">web.dev Learn CSS</a></li></ul></section><div class="lesson-footer"><a class="lesson-link" href="../index.html">← Catalog</a><a class="lesson-link" href="tailwind-handbook.html">Tailwind →</a></div><footer class="site-footer">Frontend path · CSS Layout · Updated 2026-11-30</footer></main></body></html>

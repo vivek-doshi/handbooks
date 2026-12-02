@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Intermediate: GitHub Actions workflows, triggers, runners, caching, matrices, reusable workflows, OIDC, environments, and secure pipeline practices.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Advanced GitHub Actions: trust boundaries, CI/CD architecture, isolated runners, OIDC, immutable artifacts, provenance, reusable workflow governance, pipeline SLOs, and recovery.">
   <title>08. CI/CD pipelines with GitHub Actions | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">08 / 14 · Intermediate</span>
+    <span class="path-progress">08 / 14 · Advanced</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-07-local-kubernetes-cli-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-09-terraform-iac-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 08 · Intermediate · Fast, secure, reusable pipelines from commit to deploy</div>
+      <div class="eyebrow">Step 08 · Advanced · Trustworthy, observable CI/CD as a product</div>
       <h1>CI/CD pipelines with GitHub Actions</h1>
       <p class="lede">A pipeline turns every commit into a verified, releasable artifact. This step uses GitHub Actions as the concrete tool, but the principles (fast feedback, build once, least privilege, traceable releases) apply to GitLab CI, Azure Pipelines, or Jenkins.</p>
       <div class="hero-meta"><span class="badge">Workflow anatomy</span><span class="badge">Reusable workflows</span><span class="badge">OIDC</span><span class="badge">Environments</span><span class="badge">Security hardening</span></div>
@@ -62,15 +62,51 @@
 <p>Track the DORA metrics from your pipeline: lead time (commit to production), deployment frequency, change fail rate, and time to recover. Keep a flaky-test budget, monitor queue and run time, and treat a failing <code>main</code> as an urgent defect.</p>
 <div class="exercise"><strong>Practice</strong>Build a workflow that lints, tests, builds an image tagged with the commit SHA, pushes it to GHCR with <code>permissions</code> minimized, and deploys to a staging environment requiring approval.</div>
     </section>
+    <section class="lesson" id="expert-cicd">
+      <h2>6. Expert CI/CD: Trust Boundaries, SLOs, and Progressive Ownership</h2>
+      <p>A pipeline can publish production artifacts and credentials, so treat runners, workflow code, actions, identities, and evidence as security-critical infrastructure. Make each privilege, environment, and deployment outcome attributable.</p>
+      <table><thead><tr><th>Pipeline Risk</th><th>Control</th><th>Proof</th></tr></thead><tbody>
+        <tr><td>Fork or untrusted PR code steals a secret</td><td>No production secrets on untrusted events, isolated ephemeral runners, narrow permissions, OIDC audience/subject policy</td><td>Adversarial workflow test from a fork and organization audit</td></tr>
+        <tr><td>Third-party action compromise</td><td>Pin commit SHA, review maintainer, minimum permission, allowlist or internal mirror</td><td>Dependency graph and automated SHA/publisher policy</td></tr>
+        <tr><td>Artifact substitution</td><td>Immutable digest, provenance/attestation, signature verification, promotion by digest</td><td>Trace one production digest to approved source and test evidence</td></tr>
+        <tr><td>Pipeline outage blocks recovery</td><td>Versioned reusable workflows, runner redundancy, break-glass deploy, manual tested recovery</td><td>Quarterly pipeline-failure game day with recovery SLO</td></tr>
+      </tbody></table>
+      <h3>Measure the Pipeline as a Product</h3>
+      <ul><li>Queue, build, test, approval, deployment, rollback, and recovery time; not only total job duration.</li><li>Flake and retry rate, cache effectiveness, action/supply-chain risk, runner saturation, and deployment evidence completeness.</li><li>Template adoption and escape hatches, with expiry and reason for exceptions.</li><li>Deployment impact: changed artifacts, downstream approvals, health verification, and post-release error budget.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Design reusable CI/CD for 300 repositories. Define trust tiers, runner pools, token and environment permissions, artifact provenance, exception governance, canary workflow changes, platform SLO, pipeline incident runbook, and cost controls.</div>
+    </section>
+    <section class="lesson" id="standards-cicd">
+      <h2>7. CI/CD Standards Mapping and Release Evidence</h2>
+      <table><thead><tr><th>Reference</th><th>Pipeline interpretation</th><th>Acceptance evidence</th></tr></thead><tbody>
+        <tr><td>NIST SSDF</td><td>Protect source/build, secure tools and environments, archive evidence, respond to vulnerabilities</td><td>Control-owner mapping, workflow policy, retained results, response SLA</td></tr>
+        <tr><td>SLSA Build Track</td><td>Trusted build platform, provenance, isolation and tamper resistance by level</td><td>Verified predicate, builder identity, source commit, digest, platform claim</td></tr>
+        <tr><td>OpenSSF S2C2F / scorecard practices</td><td>Consumption security, dependency provenance, policy, and repository posture</td><td>Package-lock integrity, action pinning, dependency review, update response</td></tr>
+        <tr><td>OIDC / OAuth security guidance</td><td>Short-lived token exchange with audience, subject and claim restrictions</td><td>Unauthorized branch/fork/token claim test; issuer and TTL audit</td></tr>
+        <tr><td>OWASP CI/CD security</td><td>Threats to workflow, artifact, secrets, dependency and deployment systems</td><td>Adversarial pull request, poisoned action, compromised runner, and artifact substitution tests</td></tr>
+      </tbody></table>
+      <h3>Release-evidence bundle</h3>
+      <pre><code>sourceCommit + protectedRef
+workflowRevision + runnerClass
+immutableArtifactDigest + registry path
+unit/integration/e2e evidence
+SAST/SCA/secret/image/container evidence
+SBOM + signed provenance
+policy/approval result + environment
+deployment and health-verification events
+rollback target or fix-forward owner</code></pre>
+      <p>Evidence must refer to the artifact actually promoted. A green build of one digest cannot authorize a later digest rebuilt from the same source because builder, dependency, base image, clock, or environment may differ.</p>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://owasp.org/www-project-top-10-ci-cd-security-risks/" target="_blank" rel="noreferrer">OWASP CI/CD Security Risks</a> — pipeline threat categories.</li>
+<li><a href="https://slsa.dev/spec/" target="_blank" rel="noreferrer">SLSA Build specifications</a> — trusted build and provenance properties.</li>
 <li><a href="https://docs.github.com/en/actions" target="_blank" rel="noreferrer">GitHub Actions documentation</a> — workflows, runners, reuse.</li>
 <li><a href="https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions" target="_blank" rel="noreferrer">Security hardening for GitHub Actions</a> — OIDC, permissions, pinning.</li>
 <li><a href="https://docs.github.com/en/code-security/dependabot" target="_blank" rel="noreferrer">Dependabot docs</a> — automated dependency and action updates.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-07-local-kubernetes-cli-handbook.html">← Previous: Local Kubernetes and CLI</a><a class="lesson-link" href="devops-09-terraform-iac-handbook.html">Next lesson: Infrastructure as Code (Terraform) →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>

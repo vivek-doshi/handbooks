@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="handbook-version" content="v1"><meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="SQL 101 beginner handbook covering relational models, tables, keys, data types, constraints, CRUD, filtering, sorting, joins, grouping, subqueries, nulls, transactions, and safe SQL habits.">
+  <title>SQL 101: Foundations | Database Learning Path</title><link rel="stylesheet" href="learning-path.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to lesson</a>
+<header class="course-header"><a class="brand" href="../index.html"><span>Database Path</span> / Handbooks</a><span class="path-progress">SQL 101 · Beginner</span><nav class="course-nav"><a href="../index.html">All handbooks</a><a href="sql-201-intermediate-handbook.html">Next: SQL 201 →</a></nav></header>
+<main class="course" id="main">
+  <section class="hero"><div class="eyebrow">SQL 101 · Beginner · Portable relational foundations</div><h1>SQL foundations: model, query, constrain, and protect data</h1><p class="lede">SQL is both a language for reading and changing relational data and a contract for expressing business rules. The relational foundation is largely portable, even though PostgreSQL, MySQL, SQL Server, and Oracle differ in syntax, storage, concurrency, functions, and operations.</p><div class="hero-meta"><span class="badge">Relational model</span><span class="badge">CRUD</span><span class="badge">Joins</span><span class="badge">Constraints</span><span class="badge">Aggregation</span><span class="badge">Transactions</span></div></section>
+
+  <section class="lesson" id="relational"><h2>1. The relational model</h2><p>A relational database organizes data into tables. A table is a relation of rows (tuples) and columns (attributes). A row represents one fact about an entity; a column has a declared data domain. Relationships are represented through keys and, normally, foreign-key constraints—not by hiding links inside an application.</p>
+    <table><thead><tr><th>Term</th><th>Meaning</th><th>Example</th></tr></thead><tbody>
+      <tr><td>Table / relation</td><td>A set of rows with a defined schema</td><td><code>customers</code></td></tr>
+      <tr><td>Primary key</td><td>Column(s) that uniquely identify a row and should not be null</td><td><code>customer_id</code></td></tr>
+      <tr><td>Foreign key</td><td>Value that references a row in another table</td><td><code>orders.customer_id</code></td></tr>
+      <tr><td>Candidate key</td><td>Any column set that could uniquely identify a row</td><td>Customer ID or verified tenant/email pair</td></tr>
+      <tr><td>Index</td><td>Physical lookup structure that supports access patterns</td><td>B-tree on <code>customer_id</code></td></tr>
+      <tr><td>Schema</td><td>Namespace containing tables, views, types, routines, and permissions</td><td><code>sales.orders</code></td></tr>
+    </tbody></table>
+    <pre><code>customers
+ customer_id PK | name       | email UNIQUE
+ 101            | Asha Rao   | asha@example.com
+ 102            | Wei Chen   | wei@example.com
+
+orders
+ order_id PK | customer_id FK | total | status
+ 9001       | 101            | 49.95 | paid
+ 9002       | 101            | 12.00 | paid</code></pre>
+  </section>
+
+  <section class="lesson" id="design"><h2>2. Data types, normalization, and integrity</h2><p>Choose a data type from business meaning, not convenience. A date is not text; money requires an agreed precision and currency rule; identifiers and free-form codes may be strings even when their examples contain digits.</p>
+    <table><thead><tr><th>Category</th><th>Portable examples</th><th>Guidance</th></tr></thead><tbody>
+      <tr><td>Exact integers</td><td><code>SMALLINT</code>, <code>INTEGER</code>, <code>BIGINT</code></td><td>Use enough range for the lifetime of the system; consider negative/sequence behavior</td></tr>
+      <tr><td>Exact numeric</td><td><code>DECIMAL(p,s)</code>, <code>NUMERIC(p,s)</code></td><td>Required for accounting values or controlled precision</td></tr>
+      <tr><td>Approximate</td><td><code>REAL</code>, <code>DOUBLE</code></td><td>Useful for scientific estimates, not exact financial equality</td></tr>
+      <tr><td>Text</td><td><code>CHAR</code>, <code>VARCHAR(n)</code>, text-like type</td><td>Set realistic limits and consistent collation/encoding</td></tr>
+      <tr><td>Date/time</td><td><code>DATE</code>, <code>TIME</code>, timestamp</td><td>Decide whether time zone is stored, converted, or assumed</td></tr>
+      <tr><td>Boolean</td><td><code>BOOLEAN</code> or platform equivalent</td><td>Avoid overloaded text markers and platform-specific defaults</td></tr>
+    </tbody></table>
+    <h3>Why normalization matters</h3><p>Normalization reduces duplicate facts and update anomalies. In first normal form, values are atomic. In later forms, non-key data depends on the complete key and not on another non-key attribute. A separate <code>customers</code> table prevents every order from storing and independently changing the same customer address.</p><div class="example"><strong>Do not blindly denormalize</strong>First identify the authoritative fact and its relationships. Later, a deliberate read model, materialized view, cache, or copied customer name may improve performance, with an explicit refresh and consistency rule.</div>
+  </section>
+
+  <section class="lesson" id="crud"><h2>3. CRUD: creating, reading, updating, and deleting</h2>
+    <h3>Create and insert</h3><pre><code>CREATE TABLE customers (
+  customer_id BIGINT PRIMARY KEY,
+  name        VARCHAR(120) NOT NULL,
+  email       VARCHAR(255) NOT NULL UNIQUE,
+  created_at  TIMESTAMP NOT NULL
+);
+
+INSERT INTO customers (customer_id, name, email, created_at)
+VALUES (101, 'Asha Rao', 'asha@example.com', CURRENT_TIMESTAMP);</code></pre>
+    <h3>Read with a clear shape</h3><pre><code>SELECT customer_id, name, email
+FROM customers
+WHERE email = 'asha@example.com';</code></pre>
+    <h3>Update a constrained set</h3><pre><code>UPDATE customers
+SET name = 'Asha R.'
+WHERE customer_id = 101;</code></pre>
+    <h3>Delete deliberately</h3><pre><code>DELETE FROM customers
+WHERE customer_id = 101
+  AND NOT EXISTS (
+    SELECT 1 FROM orders o
+    WHERE o.customer_id = customers.customer_id
+  );</code></pre>
+    <div class="callout"><strong>Before destructive SQL</strong>Preview the target with <code>SELECT</code>, run the change in a transaction, verify affected-row count, and use a rollback until the business condition is proven. Application deletes may be soft deletes, hard deletes, archive copies, or GDPR erasure procedures; “delete” must mean something operationally.</div>
+  </section>
+
+  <section class="lesson" id="select"><h2>4. Filtering, sorting, limiting, and NULL</h2><p>SQL uses <code>FROM</code>, <code>WHERE</code>, grouping, <code>HAVING</code>, and projection in a logical order different from the text layout. Rows are filtered before they are grouped; groups are filtered by <code>HAVING</code>; sorting is near the end.</p>
+    <pre><code>SELECT customer_id, total
+FROM orders
+WHERE status = 'paid'
+  AND created_at &gt;= TIMESTAMP '2026-01-01 00:00:00'
+ORDER BY total DESC, order_id ASC
+FETCH FIRST 20 ROWS ONLY;</code></pre>
+    <p><code>NULL</code> means unknown or not applicable—not zero and not an empty string. Standard comparisons with NULL produce unknown, so use <code>IS NULL</code> and <code>IS NOT NULL</code>. Three-valued logic is:</p>
+    <pre><code>TRUE AND NULL  = NULL
+FALSE AND NULL = FALSE
+TRUE OR NULL   = TRUE
+FALSE OR NULL  = NULL
+NOT NULL       = NULL</code></pre>
+    <p>Use parameterized values rather than concatenating user input. Parameters preserve data typing and stop input from changing SQL structure.</p>
+  </section>
+
+  <section class="lesson" id="joins"><h2>5. Joins and relationship queries</h2>
+    <table><thead><tr><th>Join</th><th>Result</th><th>Use</th></tr></thead><tbody>
+      <tr><td><code>INNER JOIN</code></td><td>Rows where both sides match</td><td>Customers that have at least one order</td></tr>
+      <tr><td><code>LEFT JOIN</code></td><td>All left rows; matching right rows or NULL</td><td>All customers, including those without orders</td></tr>
+      <tr><td><code>RIGHT JOIN</code></td><td>All right rows; matching left rows or NULL</td><td>Usually rewritten as a left join for readability</td></tr>
+      <tr><td><code>FULL JOIN</code></td><td>All rows from either side</td><td>Reconciliation and difference reports</td></tr>
+      <tr><td><code>CROSS JOIN</code></td><td>Every combination</td><td>Calendars or explicit Cartesian products</td></tr>
+    </tbody></table>
+    <pre><code>SELECT c.customer_id, c.name, o.order_id, o.total
+FROM customers c
+LEFT JOIN orders o ON o.customer_id = c.customer_id
+ORDER BY c.customer_id, o.order_id;</code></pre>
+    <p>A filter in <code>WHERE</code> on the right table of a left join changes it into effectively inner behavior unless it explicitly accepts <code>NULL</code>. Put row-selection conditions that apply only to matched right rows in the join's <code>ON</code> clause when all left rows must remain.</p>
+  </section>
+
+  <section class="lesson" id="aggregation"><h2>6. Aggregation and subqueries</h2><p>Aggregate functions collapse multiple rows to a result: <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, and <code>MAX</code>. Every selected non-aggregate column must belong to the grouping.</p>
+    <pre><code>SELECT customer_id,
+       COUNT(*) AS order_count,
+       SUM(total) AS gross_total
+FROM orders
+WHERE status = 'paid'
+GROUP BY customer_id
+HAVING COUNT(*) &gt;= 3
+ORDER BY gross_total DESC;</code></pre>
+    <h3>Subquery and CTE</h3><pre><code>WITH customer_totals AS (
+  SELECT customer_id, SUM(total) AS lifetime_total
+  FROM orders
+  WHERE status = 'paid'
+  GROUP BY customer_id
+)
+SELECT c.customer_id, c.name, ct.lifetime_total
+FROM customers c
+JOIN customer_totals ct ON ct.customer_id = c.customer_id;</code></pre>
+    <p>A correlated subquery references the outer row. Use it when the semantics are clear, but compare its execution plan with a join, because repeated evaluation may be costly on large data.</p>
+  </section>
+
+  <section class="lesson" id="constraints"><h2>7. Constraints and transactions</h2><p>Database constraints protect invariants even when an application bug, migration, or administrator operation bypasses normal service code.</p>
+    <table><thead><tr><th>Constraint</th><th>Protects</th><th>Example</th></tr></thead><tbody>
+      <tr><td>NOT NULL</td><td>Required data</td><td>Order status must exist</td></tr><tr><td>UNIQUE</td><td>No duplicate business key</td><td>Tenant + external payment ID</td></tr><tr><td>PRIMARY KEY</td><td>Stable row identity</td><td>Order ID</td></tr><tr><td>FOREIGN KEY</td><td>Referenced row exists</td><td>Order points to a customer</td></tr><tr><td>CHECK</td><td>Value or cross-column invariant</td><td>Total &gt;= 0</td></tr>
+    </tbody></table>
+    <p>ACID transactions protect atomicity, consistency, isolation, and durability. <code>BEGIN</code> starts a unit of work; <code>COMMIT</code> makes it durable; <code>ROLLBACK</code> discards it.</p>
+    <pre><code>BEGIN;
+UPDATE accounts SET balance = balance - 100 WHERE account_id = 7;
+UPDATE accounts SET balance = balance + 100 WHERE account_id = 9;
+COMMIT;</code></pre>
+    <p>Keep transactions short. Do not hold locks while waiting for a network request, user interaction, or long report.</p>
+  </section>
+
+  <section class="lesson" id="practice"><h2>8. 101 practical laboratory</h2><ol><li>Create <code>authors</code>, <code>books</code>, <code>members</code>, and <code>loans</code> with primary, unique, foreign-key, not-null, and check constraints.</li><li>Write queries for overdue books, members without loans, books never loaned, and total loans by month.</li><li>Demonstrate the difference between inner and left joins.</li><li>Attempt an update and rollback it; record expected affected rows before commit.</li><li>Use parameters in a small application query and test an input containing a quote.</li></ol><div class="exercise"><strong>Capstone</strong>Design the schema and SQL for an inventory reservation system. It must prevent negative stock, preserve each reservation's customer reference, distinguish active from canceled reservations, and calculate available stock without trusting application-side totals.</div></section>
+
+  <section class="lesson" id="sources"><h2>Further reading</h2><ul><li><a href="https://www.iso.org/standard/76583.html" target="_blank" rel="noreferrer">ISO/IEC 9075 SQL overview</a></li><li><a href="https://use-the-index-luke.com/" target="_blank" rel="noreferrer">Use The Index, Luke</a> — indexing and query fundamentals.</li><li><a href="https://www.postgresql.org/docs/current/tutorial.html" target="_blank" rel="noreferrer">PostgreSQL SQL tutorial</a></li></ul></section>
+  <div class="lesson-footer"><a class="lesson-link" href="../index.html">← Catalog</a><a class="lesson-link" href="sql-201-intermediate-handbook.html">Continue: SQL 201 →</a></div><footer class="site-footer">Database learning path · SQL 101 · Updated 2026-11-30</footer>
+</main></body></html>

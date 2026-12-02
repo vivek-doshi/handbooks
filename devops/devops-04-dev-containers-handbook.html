@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="handbook-version" content="v2">
-  <meta name="last-updated" content="2026-10-28">
-  <meta name="description" content="Beginner refresher: devcontainer.json, features, lifecycle scripts, Codespaces, and secure defaults.">
+  <meta name="handbook-version" content="v3">
+  <meta name="last-updated" content="2026-11-30">
+  <meta name="description" content="Intermediate Dev Containers: reproducible development environments, features, lifecycle automation, governance, credentials, caching, and drift control.">
   <title>04. Dev Containers: reproducible dev environments | DevOps Learning Path</title>
   <link rel="stylesheet" href="learning-path.css">
 </head>
@@ -13,12 +13,12 @@
   <a class="skip-link" href="#main">Skip to lesson</a>
   <header class="course-header">
     <a class="brand" href="../index.html"><span>DevOps Path</span> / Handbooks</a>
-    <span class="path-progress">04 / 14 · Beginner</span>
+    <span class="path-progress">04 / 14 · Intermediate</span>
     <nav class="course-nav" aria-label="Learning path"><a href="devops-03-docker-containers-handbook.html">← Previous</a><a href="../index.html">All handbooks</a><a href="devops-05-kubernetes-handbook.html">Next →</a></nav>
   </header>
   <main class="course" id="main">
     <section class="hero">
-      <div class="eyebrow">Step 04 · Beginner · Make 'works on my machine' a solved problem</div>
+      <div class="eyebrow">Step 04 · Intermediate · Governed, reproducible development environments</div>
       <h1>Dev Containers: reproducible dev environments</h1>
       <p class="lede">A dev container runs your editor against a container that holds the exact toolchain your project needs. New developers get a working environment in minutes, and local, CI, and cloud workspaces stay aligned.</p>
       <div class="hero-meta"><span class="badge">devcontainer.json</span><span class="badge">Features</span><span class="badge">Codespaces</span><span class="badge">Onboarding</span></div>
@@ -61,14 +61,40 @@
 <ul><li>Use a non-root <code>remoteUser</code>.</li><li>Never commit secrets; use Codespaces or editor secrets and environment variables.</li><li>Pin feature versions and base image tags; keep images updated through Dependabot or Renovate.</li><li>Cache package directories in named volumes to keep rebuilds fast.</li></ul>
 <div class="exercise"><strong>Practice</strong>Add a <code>.devcontainer</code> to one repo so a fresh clone can run its tests with zero manual installs.</div>
     </section>
+    <section class="lesson" id="expert-dev-environments">
+      <h2>4. Expert Dev Environments: Governance, Caching, and Drift</h2>
+      <p>A shared environment must be repeatable without turning the laptop into an unbounded privileged platform. Version the base image, features, extensions, hooks, and tool caches; restrict host mounts and credentials; and measure creation time as a developer-experience SLO.</p>
+      <table><thead><tr><th>Risk</th><th>Safe Default</th><th>Operational Check</th></tr></thead><tbody>
+        <tr><td>Stale host-dependent environment</td><td>Pin base digest and configuration; avoid implicit global settings</td><td>Recreate from zero on clean machines and compare tool versions</td></tr>
+        <tr><td>Credential leakage</td><td>No production secrets in config; scoped ephemeral login; mount only required sockets</td><td>Inspect environment, history, host mounts, and extension permissions</td></tr>
+        <tr><td>Supply-chain compromise</td><td>Pin versions/digests, review publishers, restrict lifecycle commands</td><td>Generate an SBOM and scan the image and features before rollout</td></tr>
+        <tr><td>Productivity collapse</td><td>Bound build time, preload approved caches, provide a partial fast path</td><td>Track p50/p95 creation time, rebuild frequency, and support tickets</td></tr>
+      </tbody></table>
+      <ul><li>Treat lifecycle-hook output as untrusted build evidence and keep initialization idempotent.</li><li>Separate workstation convenience from production identity; require explicit elevation for cloud operations.</li><li>Test updates through canary teams before changing the organization-wide template.</li></ul>
+      <div class="exercise"><strong>Expert exercise</strong>Design an organization Dev Container platform for 1,000 engineers. Include base-image ownership, feature allowlisting, cache strategy, credential isolation, renewal cadence, p95 startup target, canary rollout, and emergency revert.</div>
+    </section>
+    <section class="lesson" id="standards-devcontainers">
+      <h2>5. Dev Container Specification and Platform Controls</h2>
+      <p>The Development Container Specification provides a portable configuration model, but portability does not make lifecycle commands, features, extensions, or host mounts trustworthy. Platform teams should publish a support boundary and treat organization templates as supply-chain inputs.</p>
+      <table><thead><tr><th>Layer</th><th>Portable contract</th><th>Platform control</th></tr></thead><tbody>
+        <tr><td>Base image</td><td>OCI-compatible image or Compose service</td><td>Approved digest, publisher, SBOM, vulnerability SLA, non-root account</td></tr>
+        <tr><td>Features</td><td>Versioned, composable tool installers</td><td>Allowlist, review lifecycle scripts, pin versions, scan resulting image</td></tr>
+        <tr><td>Extensions/settings</td><td>Editor customizations</td><td>Publisher review, telemetry/data handling, update policy, prohibited plugins</td></tr>
+        <tr><td>Mounts/ports/sockets</td><td>Host integration</td><td>Explicit allowlist; no privileged socket or credential mount by default</td></tr>
+        <tr><td>Lifecycle commands</td><td>Post-create/update hooks</td><td>Idempotency, timeout, logged failure, no secret retrieval without scoped identity</td></tr>
+      </tbody></table>
+      <h3>Reference lifecycle</h3>
+      <ol><li>Resolve pinned base and features in an isolated build.</li><li>Run package and editor-extension controls before publishing the template.</li><li>Test on a clean clone with no host caches or inherited environment.</li><li>Record startup duration, test success, tool versions, extension behavior, and host accesses.</li><li>Canary the new template with a representative project matrix before general rollout.</li></ol>
+    </section>
     <section class="lesson" id="sources">
       <h2>Further reading</h2>
 <ul class="reading-list">
+<li><a href="https://containers.dev/implementors/spec/" target="_blank" rel="noreferrer">Dev Container Specification</a> — portable implementation and metadata contracts.</li>
 <li><a href="https://containers.dev/" target="_blank" rel="noreferrer">Development Containers specification</a> — reference and feature registry.</li>
 <li><a href="https://docs.github.com/en/codespaces" target="_blank" rel="noreferrer">GitHub Codespaces docs</a> — cloud dev environments.</li></ul>
     </section>
     <div class="lesson-footer"><a class="lesson-link" href="devops-03-docker-containers-handbook.html">← Previous: Docker and Containers</a><a class="lesson-link" href="devops-05-kubernetes-handbook.html">Next lesson: Kubernetes Core →</a></div>
-    <footer class="site-footer">DevOps learning path · Updated 2026-10-28 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
+    <footer class="site-footer">DevOps learning path · Updated 2026-11-30 · Real templates: <a href="https://vivek-doshi.github.io/devops-playbook" target="_blank" rel="noreferrer">DevOps Playbook</a></footer>
   </main>
 </body>
 </html>
